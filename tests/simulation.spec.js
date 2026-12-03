@@ -55,6 +55,7 @@ test('personagem se desloca, espera até última resolução e fica imóvel no r
   await page.waitForTimeout(1300);
   await page.getByRole('button',{name:'Avançar demonstração'}).click();
   await page.waitForTimeout(1300);
+  await page.getByRole('button',{name:'Abrir lounge'}).click();
   const rest=await center();
   expect(rest).not.toEqual(waiting);
   await page.waitForTimeout(1000);
@@ -161,7 +162,7 @@ for (const entry of ['link', 'button']) test(`dia automático completo por ${ent
 test('os dez se deslocam e repousam em posições distintas enquadradas', async ({page}) => {
   await page.clock.install();
   await page.goto('/?simulate=1');
-  const markers=page.locator('.marker:not(.room-marker)');
+  const markers=page.locator('.marker:not(.room-marker):not(.lounge-marker)');
   const positions=()=>markers.evaluateAll(es=>es.map(e=>({x:e.offsetLeft,y:e.offsetTop,hidden:e.hidden})));
   const start=await positions();
   await page.clock.fastForward(1200);
@@ -169,6 +170,8 @@ test('os dez se deslocam e repousam em posições distintas enquadradas', async 
   for(let i=0;i<10;i++) expect(work[i]).not.toEqual(start[i]);
   for(const ms of [2800,4000,12000,12000,4000,1200]) await page.clock.fastForward(ms);
   await expect(page.getByText('Repouso no lounge')).toBeVisible();
+  expect((await positions()).every(p=>p.hidden)).toBeTruthy();
+  await page.getByRole('button',{name:'Abrir lounge'}).click();
   const rest=await positions();
   expect(rest.every(p=>!p.hidden)).toBeTruthy();
   expect(new Set(rest.map(p=>`${p.x},${p.y}`)).size).toBe(10);

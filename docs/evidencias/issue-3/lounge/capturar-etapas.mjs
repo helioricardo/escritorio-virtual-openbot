@@ -1,0 +1,9 @@
+import { chromium } from 'playwright';
+import { writeFile } from 'node:fs/promises';
+const browser=await chromium.launch();const result=[];
+for(const [device,viewport,dpr] of [['desktop',{width:1440,height:900},1],['celular',{width:390,height:844},3]]){
+ const page=await browser.newPage({viewport,deviceScaleFactor:dpr,hasTouch:device==='celular'});await page.clock.install();await page.goto('http://127.0.0.1:5173/?simulate=1');
+ const shot=name=>page.screenshot({path:`docs/evidencias/issue-3/lounge/${device}-${name}.png`});
+ await page.clock.fastForward(1300);await shot('trabalho');await page.clock.fastForward(2700);await page.clock.fastForward(1200);await shot('repasse');await page.clock.fastForward(2800);await page.clock.fastForward(1200);await shot('pendencias');await page.clock.fastForward(10800);await page.clock.fastForward(12000);await page.clock.fastForward(1200);await shot('retomada');await page.clock.fastForward(2800);await page.clock.fastForward(500);await shot('caminhada');await page.clock.fastForward(1000);await page.getByText('Repouso no lounge').waitFor();await shot('geral');await page.getByRole('button',{name:'Abrir lounge'}).click();const person=page.getByRole('button',{name:/^Tech, Tech Team, Repouso$/});await person.click();const before=await person.boundingBox();await shot('foco-1');const t=performance.now();await new Promise(r=>setTimeout(r,1050));const elapsed=Math.round(performance.now()-t);const after=await person.boundingBox();await shot('foco-2');result.push({device,intervaloRealMs:elapsed,viewport,dpr,pessoa:'Tech',antes:before,depois:after});await page.close();
+}
+await writeFile('docs/evidencias/issue-3/lounge/metodo.json',JSON.stringify({metodo:'Etapas com relógio virtual; intervalo entre capturas de repouso medido no relógio real, sem avançar o relógio virtual.',result},null,2));await browser.close();
