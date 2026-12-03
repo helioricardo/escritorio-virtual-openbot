@@ -1,0 +1,49 @@
+{
+  "metodo": "Etapas com relógio virtual; intervalo entre capturas de repouso medido no relógio real, sem avançar o relógio virtual.",
+  "result": [
+    {
+      "device": "desktop",
+      "intervaloRealMs": 1055,
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "dpr": 1,
+      "pessoa": "Tech",
+      "antes": {
+        "x": 447.71875,
+        "y": 408.125,
+        "width": 44,
+        "height": 44
+      },
+      "depois": {
+        "x": 447.71875,
+        "y": 408.125,
+        "width": 44,
+        "height": 44
+      }
+    },
+    {
+      "device": "celular",
+      "intervaloRealMs": 1053,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "dpr": 3,
+      "pessoa": "Tech",
+      "antes": {
+        "x": 111.625,
+        "y": 393.46875,
+        "width": 44,
+        "height": 44
+      },
+      "depois": {
+        "x": 111.625,
+        "y": 393.46875,
+        "width": 44,
+        "height": 44
+      }
+    }
+  ]
+}

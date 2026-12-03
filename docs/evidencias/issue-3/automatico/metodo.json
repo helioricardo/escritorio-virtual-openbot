@@ -1,0 +1,21 @@
+{
+  "method": "Playwright clock.fastForward acelera temporizadores e animações para chegar às etapas; pausa do par de repouso usa relógio real de Node, sem avanço do relógio virtual.",
+  "results": [
+    {
+      "device": "desktop",
+      "realElapsedMs": 1244,
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      }
+    },
+    {
+      "device": "celular",
+      "realElapsedMs": 1133,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    }
+  ]
+}

@@ -1,0 +1,261 @@
+{
+  "method": "Sem relógio virtual; tempo medido por performance.now no Node entre capturas e espera real de 1050 ms.",
+  "results": [
+    {
+      "device": "desktop",
+      "realElapsedMs": 1053,
+      "positionsBefore": [
+        {
+          "label": "Bot, Gerência, Repouso",
+          "x": 298,
+          "y": 192,
+          "hidden": false
+        },
+        {
+          "label": "Tech, Tech Team, Repouso",
+          "x": 322,
+          "y": 202,
+          "hidden": false
+        },
+        {
+          "label": "Design, Tech Team, Repouso",
+          "x": 346,
+          "y": 213,
+          "hidden": false
+        },
+        {
+          "label": "Dev, Tech Team, Repouso",
+          "x": 370,
+          "y": 224,
+          "hidden": false
+        },
+        {
+          "label": "QA, Tech Team, Repouso",
+          "x": 394,
+          "y": 234,
+          "hidden": false
+        },
+        {
+          "label": "DevOps, Tech Team, Repouso",
+          "x": 269,
+          "y": 215,
+          "hidden": false
+        },
+        {
+          "label": "Financeiro, Áreas, Repouso",
+          "x": 293,
+          "y": 226,
+          "hidden": false
+        },
+        {
+          "label": "WhatsApp Orchestrator, Comunicações, Repouso",
+          "x": 317,
+          "y": 236,
+          "hidden": false
+        },
+        {
+          "label": "Domus, Automação, Repouso",
+          "x": 341,
+          "y": 247,
+          "hidden": false
+        },
+        {
+          "label": "Curador Digital, Conhecimento, Repouso",
+          "x": 365,
+          "y": 258,
+          "hidden": false
+        }
+      ],
+      "positionsAfter": [
+        {
+          "label": "Bot, Gerência, Repouso",
+          "x": 298,
+          "y": 192,
+          "hidden": false
+        },
+        {
+          "label": "Tech, Tech Team, Repouso",
+          "x": 322,
+          "y": 202,
+          "hidden": false
+        },
+        {
+          "label": "Design, Tech Team, Repouso",
+          "x": 346,
+          "y": 213,
+          "hidden": false
+        },
+        {
+          "label": "Dev, Tech Team, Repouso",
+          "x": 370,
+          "y": 224,
+          "hidden": false
+        },
+        {
+          "label": "QA, Tech Team, Repouso",
+          "x": 394,
+          "y": 234,
+          "hidden": false
+        },
+        {
+          "label": "DevOps, Tech Team, Repouso",
+          "x": 269,
+          "y": 215,
+          "hidden": false
+        },
+        {
+          "label": "Financeiro, Áreas, Repouso",
+          "x": 293,
+          "y": 226,
+          "hidden": false
+        },
+        {
+          "label": "WhatsApp Orchestrator, Comunicações, Repouso",
+          "x": 317,
+          "y": 236,
+          "hidden": false
+        },
+        {
+          "label": "Domus, Automação, Repouso",
+          "x": 341,
+          "y": 247,
+          "hidden": false
+        },
+        {
+          "label": "Curador Digital, Conhecimento, Repouso",
+          "x": 365,
+          "y": 258,
+          "hidden": false
+        }
+      ]
+    },
+    {
+      "device": "celular",
+      "realElapsedMs": 1053,
+      "positionsBefore": [
+        {
+          "label": "Bot, Gerência, Repouso",
+          "x": 71,
+          "y": 132,
+          "hidden": false
+        },
+        {
+          "label": "Tech, Tech Team, Repouso",
+          "x": 81,
+          "y": 136,
+          "hidden": false
+        },
+        {
+          "label": "Design, Tech Team, Repouso",
+          "x": 92,
+          "y": 141,
+          "hidden": false
+        },
+        {
+          "label": "Dev, Tech Team, Repouso",
+          "x": 103,
+          "y": 146,
+          "hidden": false
+        },
+        {
+          "label": "QA, Tech Team, Repouso",
+          "x": 113,
+          "y": 151,
+          "hidden": false
+        },
+        {
+          "label": "DevOps, Tech Team, Repouso",
+          "x": 57,
+          "y": 142,
+          "hidden": false
+        },
+        {
+          "label": "Financeiro, Áreas, Repouso",
+          "x": 68,
+          "y": 147,
+          "hidden": false
+        },
+        {
+          "label": "WhatsApp Orchestrator, Comunicações, Repouso",
+          "x": 79,
+          "y": 152,
+          "hidden": false
+        },
+        {
+          "label": "Domus, Automação, Repouso",
+          "x": 89,
+          "y": 156,
+          "hidden": false
+        },
+        {
+          "label": "Curador Digital, Conhecimento, Repouso",
+          "x": 100,
+          "y": 161,
+          "hidden": false
+        }
+      ],
+      "positionsAfter": [
+        {
+          "label": "Bot, Gerência, Repouso",
+          "x": 71,
+          "y": 132,
+          "hidden": false
+        },
+        {
+          "label": "Tech, Tech Team, Repouso",
+          "x": 81,
+          "y": 136,
+          "hidden": false
+        },
+        {
+          "label": "Design, Tech Team, Repouso",
+          "x": 92,
+          "y": 141,
+          "hidden": false
+        },
+        {
+          "label": "Dev, Tech Team, Repouso",
+          "x": 103,
+          "y": 146,
+          "hidden": false
+        },
+        {
+          "label": "QA, Tech Team, Repouso",
+          "x": 113,
+          "y": 151,
+          "hidden": false
+        },
+        {
+          "label": "DevOps, Tech Team, Repouso",
+          "x": 57,
+          "y": 142,
+          "hidden": false
+        },
+        {
+          "label": "Financeiro, Áreas, Repouso",
+          "x": 68,
+          "y": 147,
+          "hidden": false
+        },
+        {
+          "label": "WhatsApp Orchestrator, Comunicações, Repouso",
+          "x": 79,
+          "y": 152,
+          "hidden": false
+        },
+        {
+          "label": "Domus, Automação, Repouso",
+          "x": 89,
+          "y": 156,
+          "hidden": false
+        },
+        {
+          "label": "Curador Digital, Conhecimento, Repouso",
+          "x": 100,
+          "y": 161,
+          "hidden": false
+        }
+      ]
+    }
+  ]
+}
