@@ -3,7 +3,7 @@
   "result": [
     {
       "device": "desktop",
-      "intervaloRealMs": 1054,
+      "intervaloRealMs": 1055,
       "viewport": {
         "width": 1440,
         "height": 900
@@ -11,21 +11,21 @@
       "dpr": 1,
       "pessoa": "Tech",
       "antes": {
-        "x": 425,
-        "y": 372.8125,
+        "x": 447.71875,
+        "y": 408.125,
         "width": 44,
         "height": 44
       },
       "depois": {
-        "x": 425,
-        "y": 372.8125,
+        "x": 447.71875,
+        "y": 408.125,
         "width": 44,
         "height": 44
       }
     },
     {
       "device": "celular",
-      "intervaloRealMs": 1054,
+      "intervaloRealMs": 1053,
       "viewport": {
         "width": 390,
         "height": 844
@@ -33,14 +33,14 @@
       "dpr": 3,
       "pessoa": "Tech",
       "antes": {
-        "x": 98,
-        "y": 372.28125,
+        "x": 111.625,
+        "y": 393.46875,
         "width": 44,
         "height": 44
       },
       "depois": {
-        "x": 98,
-        "y": 372.28125,
+        "x": 111.625,
+        "y": 393.46875,
         "width": 44,
         "height": 44
       }
