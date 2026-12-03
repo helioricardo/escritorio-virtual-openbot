@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import './style.css';
 
 const agents=[
- ['Bot','Gerência','#c88169','pasta',3.6,-3.5],['Tech','Tech Team','#738e9a','prancheta',-5,-4],['Design','Tech Team','#c9897d','amostras',-3,-4],['Dev','Tech Team','#777c9b','chave inglesa',-1,-4],['QA','Tech Team','#c69c62','lupa',-4,-1.8],['DevOps','Tech Team','#879977','chave de fenda',-2,-1.8],['Financeiro','Áreas','#9d8c72','calculadora',7,-3.6],['WhatsApp Orchestrator','Comunicações','#6d9a82','balão de conversa',7,0.2],['Domus','Automação','#ad8975','casa',-4,3],['Curador Digital','Conhecimento','#9b83a5','livro',0,3]];
+ ['Bot','Gerência','#c88169','pasta',3.6,-3.5],['Tech','Tech Team','#738e9a','prancheta',-5,-4.5],['Design','Tech Team','#c9897d','amostras',-3,-4.5],['Dev','Tech Team','#777c9b','chave inglesa',-1,-4.5],['QA','Tech Team','#c69c62','lupa',-4,-1.2],['DevOps','Tech Team','#879977','chave de fenda',-2,-1.2],['Financeiro','Áreas','#9d8c72','calculadora',7,-3.6],['WhatsApp Orchestrator','Comunicações','#6d9a82','balão de conversa',7,0.2],['Domus','Automação','#ad8975','casa',-4,3],['Curador Digital','Conhecimento','#9b83a5','livro',0,3]];
 const scene=new THREE.Scene();
 const camera=new THREE.OrthographicCamera(-10,10,7,-7,.1,100); camera.position.set(18,22,24); camera.lookAt(0,0,0);
 const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true}); renderer.setPixelRatio(devicePixelRatio); renderer.outputColorSpace=THREE.SRGBColorSpace;
@@ -17,7 +17,7 @@ rooms.forEach(([x,z,w,d,c,n])=>{box(x,.01,z,w-.08,.04,d-.08,c);textLabel(n,n==='
 // Glass partitions make the corner office visible without concealing its occupant.
 const glass=new THREE.MeshStandardMaterial({color:0xd8f1e9,transparent:true,opacity:.32,roughness:1,depthWrite:false});box(.65,.65,-3.5,.08,1.3,4,'',glass);box(3.2,.65,-5.45,5.1,1.3,.08,'',glass);
 function plant(x,z){box(x,.24,z,.38,.48,.38,'#b58d70');const bush=new THREE.Mesh(new THREE.SphereGeometry(.38,10,8),mat('#729881'));bush.position.set(x,.8,z);scene.add(bush)}
-[[-7,-5],[5,-5],[8,2],[-6,5],[2,5]].forEach(([x,z])=>plant(x,z));
+[[-7,-5],[5,-5],[9,4.7],[-6,5],[2,5]].forEach(([x,z])=>plant(x,z));
 function desk(x,z){box(x,.57,z,1.3,.12,.7,'#f7f4eb');for(const dx of [-.52,.52])for(const dz of [-.25,.25])box(x+dx,.28,z+dz,.07,.56,.07,'#81928a');box(x,.92,z-.18,.64,.45,.07,'#495e58');box(x,.68,z-.18,.12,.18,.12,'#87998e')}
 function sign(text,x,y,z,w=0.7,h=0.52){const c=document.createElement('canvas');c.width=512;c.height=384;const ctx=c.getContext('2d');ctx.fillStyle='#f7f4eb';ctx.fillRect(0,0,512,384);ctx.fillStyle='#344e43';ctx.textAlign='center';ctx.font='bold 55px system-ui';text.split('\n').forEach((line,i)=>ctx.fillText(line,256,145+i*70,470));const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:t}));sprite.position.set(x,y,z);sprite.scale.set(w,h,1);scene.add(sprite)}
 function accessory(kind,x,z){
@@ -37,7 +37,7 @@ function accessory(kind,x,z){
   case 'livro': slab(-.1,0,.2,.3,'#eee9d9',.1);slab(.1,0,.2,.3,'#eee9d9',.1);slab(0,0,.025,.3,'#9b83a5',.12);break;
  }
 }
-function person(a,i){const [name,,color,kind,x,z]=a;const shadow=new THREE.Mesh(new THREE.CircleGeometry(.45,24),new THREE.MeshBasicMaterial({color:0x526b5e,transparent:true,opacity:.14,depthWrite:false}));shadow.rotation.x=-Math.PI/2;shadow.position.set(x,.043,z+.65);scene.add(shadow);desk(x,z);const body=new THREE.Mesh(new THREE.SphereGeometry(.28,16,12),mat(color));body.scale.set(.9,1.1,.7);body.position.set(x,.66,z+.65);scene.add(body);const head=new THREE.Mesh(new THREE.SphereGeometry(.19,16,12),mat(color));head.position.set(x,1.13,z+.65);scene.add(head);accessory(kind,x+.42,z+.05);const techLabels=[-6.35,-4.9,-3.45,-2,-.55];const labelX=i>=1&&i<=5?techLabels[i-1]:x-.35;const labelZ=i>=1&&i<=5?-.65:z+1.2;textLabel(name,labelX,labelZ,i>=1&&i<=5?1.3:1.5);return new THREE.Vector3(x,1,z+.65)}
+function person(a,i){const [name,,color,kind,x,z]=a;const shadow=new THREE.Mesh(new THREE.CircleGeometry(.45,24),new THREE.MeshBasicMaterial({color:0x526b5e,transparent:true,opacity:.14,depthWrite:false}));shadow.rotation.x=-Math.PI/2;shadow.position.set(x,.043,z+.65);scene.add(shadow);desk(x,z);const body=new THREE.Mesh(new THREE.SphereGeometry(.28,16,12),mat(color));body.scale.set(.9,1.1,.7);body.position.set(x,.66,z+.65);scene.add(body);const head=new THREE.Mesh(new THREE.SphereGeometry(.19,16,12),mat(color));head.position.set(x,1.13,z+.65);scene.add(head);accessory(kind,x+.42,z+.05);const labelX=x-.35;const labelZ=z+(i===7?.8:1.2);textLabel(name,labelX,labelZ,1.5);return new THREE.Vector3(x,1,z+.65)}
 const positions=agents.map(person);
 // Shared spaces: seating, kitchenette, research screen and racks.
 box(-7,.35,1.9,1.5,.55,.6,'#819c8a');box(-7,.75,1.62,1.5,.5,.12,'#6e8979');textLabel('LOUNGE',-7,2.8,1.7);
