@@ -1,7 +1,9 @@
 import { test, expect } from '@playwright/test';
+import { mockStatus } from './fixtures/status.mjs';
 
 test.describe('navegação livre na planta (desktop)', () => {
   test('arrastar com o mouse desloca a câmera e os marcadores acompanham', async ({ page }) => {
+    await mockStatus(page);
     await page.goto('/');
     const marker = page.locator('.marker').first();
     const before = await marker.boundingBox();
@@ -17,6 +19,7 @@ test.describe('navegação livre na planta (desktop)', () => {
   });
 
   test('arrastar além dos limites do piso satura em vez de deslocar sem fim', async ({ page }) => {
+    await mockStatus(page);
     await page.goto('/');
     const box = await page.locator('#viewport').boundingBox();
     const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
@@ -33,6 +36,7 @@ test.describe('navegação livre na planta (desktop)', () => {
   });
 
   test('roda do mouse aplica zoom dentro de limites que mantêm a planta legível', async ({ page }) => {
+    await mockStatus(page);
     await page.goto('/');
     const marker = page.locator('.marker').first();
     const base = await marker.boundingBox();
@@ -60,6 +64,7 @@ test.describe('navegação livre na planta (desktop)', () => {
   });
 
   test('setas do teclado movem a câmera quando a planta tem foco', async ({ page }) => {
+    await mockStatus(page);
     await page.goto('/');
     const marker = page.locator('.marker').first();
     const before = await marker.boundingBox();
@@ -71,6 +76,7 @@ test.describe('navegação livre na planta (desktop)', () => {
   });
 
   test('alternar para os enquadramentos fixos restaura câmera e zoom padrão', async ({ page }) => {
+    await mockStatus(page);
     await page.goto('/');
     const marker = page.locator('.marker').first();
     const base = await marker.boundingBox();
@@ -89,6 +95,7 @@ test.describe('navegação livre na planta (desktop)', () => {
   });
 
   test('marcador coletivo "Abrir lounge" tem indicação visível em repouso, sem precisar de hover', async ({ page }) => {
+    await mockStatus(page);
     await page.goto('/');
     const lounge = page.getByRole('button', { name: 'Abrir lounge' });
     await expect(lounge).toBeVisible();
@@ -97,6 +104,7 @@ test.describe('navegação livre na planta (desktop)', () => {
   });
 
   test('seleção de um agente continua funcionando após arrastar e aplicar zoom', async ({ page }) => {
+    await mockStatus(page);
     await page.goto('/');
     const box = await page.locator('#viewport').boundingBox();
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
