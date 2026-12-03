@@ -1,2 +1,4 @@
-desktop: 1003.1 ms entre as chamadas de início das capturas; PNGs idênticos byte a byte.
-celular: 1003.6 ms entre as chamadas de início das capturas; PNGs idênticos byte a byte.
+desktop: posições relativas à planta: caminhada {"Tech":[393.390625,133.65625],"Design":[513.8125,187.078125]}, trabalho {"Tech":[457.34375,122.625],"Design":[513.8125,147.671875]}; imagens diferentes.
+desktop: 1005.0 ms entre as chamadas de início das capturas; PNGs idênticos byte a byte.
+celular: posições relativas à planta: caminhada {"Tech":[100.765625,93.59375],"Design":[154.578125,117.453125]}, trabalho {"Tech":[129.375,88.65625],"Design":[154.578125,99.828125]}; imagens diferentes.
+celular: 1003.5 ms entre as chamadas de início das capturas; PNGs idênticos byte a byte.
