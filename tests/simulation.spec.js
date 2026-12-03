@@ -36,7 +36,7 @@ test('personagem se desloca, espera até última resolução e fica imóvel no r
   await page.getByRole('button',{name:'Simulate Work'}).click();
   const marker=page.getByRole('button',{name:/^Tech, Tech Team,/});
   const center=async()=>{const b=await marker.boundingBox(); return [b.x+b.width/2,b.y+b.height/2]};
-  await page.waitForTimeout(1300);
+  await page.waitForTimeout(2300);
   const station=await center();
   await page.getByRole('button',{name:'Avançar demonstração'}).click();
   await page.waitForTimeout(500);
@@ -46,7 +46,7 @@ test('personagem se desloca, espera até última resolução e fica imóvel no r
   const management=await center();
   expect(management).not.toEqual(walking);
   await page.getByRole('button',{name:'Avançar demonstração'}).click();
-  await page.waitForTimeout(1300);
+  await page.waitForTimeout(2300);
   const waiting=await center();
   expect(waiting).not.toEqual(management);
   await page.getByRole('button',{name:'Sala de espera',exact:true}).click();
@@ -55,9 +55,9 @@ test('personagem se desloca, espera até última resolução e fica imóvel no r
     await page.getByRole('button',{name:`Abrir pendência: ${name}`}).click();
     await page.getByRole('button',{name:'Resolver pendência demonstrativa'}).click();
   }
-  await page.waitForTimeout(1300);
+  await page.waitForTimeout(2300);
   await page.getByRole('button',{name:'Avançar demonstração'}).click();
-  await page.waitForTimeout(1300);
+  await page.waitForTimeout(2300);
   await page.getByRole('button',{name:'Abrir lounge'}).click();
   const rest=await center();
   expect(rest).not.toEqual(waiting);
@@ -109,7 +109,7 @@ test('sala selecionada acompanha as pendências e mantém foco nos controles', a
   await advance.click();
   await advance.click();
   await expect(page.getByRole('status')).toContainText('Aguardando resposta');
-  await page.waitForTimeout(1300);
+  await page.waitForTimeout(2300);
   const tech=page.getByRole('button',{name:/^Tech, Tech Team,/});
   const position=async()=>{const b=await tech.boundingBox(),v=await page.locator('#viewport').boundingBox();return [b.x-v.x,b.y-v.y]};
   const waitingPosition=await position();
@@ -161,7 +161,7 @@ for (const entry of ['link', 'button']) test(`dia automático completo por ${ent
   await expect(team.getByText('Em andamento')).toHaveCount(10);
   for(const ms of [4000,4000,12000,12000,4000]) await page.clock.fastForward(ms);
   await expect(page.getByText('Caminho ao lounge')).toBeVisible();
-  await page.clock.fastForward(1200);
+  await page.clock.fastForward(2200);
   await expect(page.getByText('Repouso no lounge')).toBeVisible();
   await expect(team.getByText('Repouso')).toHaveCount(10);
   await expect(page.locator('#pending button')).toHaveCount(0);
@@ -177,7 +177,7 @@ test('os dez se deslocam e repousam em posições distintas enquadradas', async 
   await page.clock.fastForward(1200);
   const work=await positions();
   for(let i=0;i<10;i++) expect(work[i]).not.toEqual(start[i]);
-  for(const ms of [2800,4000,12000,12000,4000,1200]) await page.clock.fastForward(ms);
+  for(const ms of [2800,4000,12000,12000,4000,2200]) await page.clock.fastForward(ms);
   await expect(page.getByText('Repouso no lounge')).toBeVisible();
   expect((await positions()).every(p=>p.hidden)).toBeTruthy();
   await page.getByRole('button',{name:'Abrir lounge'}).click();

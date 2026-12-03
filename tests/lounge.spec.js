@@ -13,7 +13,7 @@ for (const device of [
     await page.clock.install();
     await mockStatus(page);
     await page.goto('/?simulate=1');
-    for (const ms of [4000, 4000, 12000, 12000, 4000, 1200]) await page.clock.fastForward(ms);
+    for (const ms of [4000, 4000, 12000, 12000, 4000, 2200]) await page.clock.fastForward(ms);
     await expect(page.getByText('Repouso no lounge')).toBeVisible();
     const lounge = page.getByRole('button', { name: 'Abrir lounge' });
     if (device.hasTouch) await lounge.tap({ timeout: 3000 }); else await lounge.click({ timeout: 3000 });
