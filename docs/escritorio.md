@@ -34,7 +34,7 @@ Hélio confirmou que o escritório precisa compartilhar a identidade, os chats, 
 
 ## Uso, simulação e acesso
 
-Uma rotina OpenBot consulta CheckSubscriptionUsage três vezes ao dia, proposta às 00h, 08h e 16h de São Paulo. Persiste apenas saldo semanal, unidade, instante da leitura e reinício fornecidos pela fonte. Exibir “Sem leitura” até receber dados autênticos e preservar a data da última leitura após falha. A ferramenta precisa ser validada antes de ativar a coleta.
+Hélio aprovou a mesma fonte autenticada que alimenta o painel Uso do OpenBot. Uma rotina consultará essa fonte três vezes por dia, com horários propostos de 00h, 08h e 16h de São Paulo. Para a conta relevante, identificar a janela semanal pela duração e calcular o percentual restante com a mesma regra do cliente oficial. Mostrar a data de renovação fornecida pela fonte. Se faltar a data, informar “Renovação desconhecida”. Se não houver leitura semanal válida, mostrar “Sem leitura”. Guardar apenas o percentual, a renovação e os horários necessários para indicar a idade do dado. Uma consulta que falhar ou retornar um valor em cache não deve atribuir uma nova data de medição à leitura anterior. Validar o acesso autenticado e comparar a primeira leitura com o painel antes de ativar a coleta.
 
 “Simulate Work”, no rodapé, e o parâmetro ?simulate=1 iniciam uma demonstração no navegador com a indicação “Simulation”. Sair dela restaura a leitura real mais recente. O cliente da simulação não tem interface de escrita no feed.
 
