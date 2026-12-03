@@ -117,3 +117,60 @@ test('sala selecionada acompanha as pendências e mantém foco nos controles', a
   await page.getByRole('button',{name:'Resolver pendência demonstrativa'}).click();
   await expect(page.getByRole('status')).toContainText('Nenhuma espera informada');
 });
+
+test('ambas entradas iniciam dia automático para toda a equipe sem apagar tópicos', async ({page}) => {
+  await page.clock.install();
+  for (const entry of ['link', 'button']) {
+    await page.goto(entry === 'link' ? '/?simulate=1' : '/');
+    if (entry === 'button') await page.getByRole('button',{name:'Simulate Work'}).click();
+    const team=page.getByRole('region',{name:'Equipe'});
+    for (const name of ['Bot','Tech','Design','Dev','QA','DevOps','Financeiro','WhatsApp Orchestrator','Domus','Curador Digital'])
+      await expect(team.getByRole('button',{name:new RegExp('^'+name+' ')})).toContainText('Em andamento');
+    await page.clock.fastForward(4000);
+    await page.clock.fastForward(4000);
+    await expect(page.getByRole('button',{name:/Abrir pendência: Revisão da proposta/})).toBeVisible();
+    await page.getByRole('button',{name:/Abrir pendência: Revisão da proposta/}).click();
+    await page.getByLabel('Compor resposta').fill('Rascunho preservado');
+    await page.getByRole('button',{name:/Abrir pendência: Aprovação do plano/}).click();
+    await page.getByLabel('Compor resposta').fill('Outro rascunho');
+    await page.getByRole('button',{name:/Abrir pendência: Revisão da proposta/}).click();
+    await page.clock.fastForward(30000);
+    await expect(page.getByText('Tópico: Revisão da proposta')).toBeVisible();
+    await expect(page.getByLabel('Compor resposta')).toHaveValue('Rascunho preservado');
+    await expect(page.getByRole('button',{name:/Abrir pendência: Aprovação do plano/})).toBeVisible();
+    await page.getByRole('button',{name:'Sair da simulação'}).click();
+    await page.clock.fastForward(30000);
+    await expect(team.getByText('Sem status')).toHaveCount(10);
+  }
+});
+
+for (const entry of ['link', 'button']) test(`dia automático completo por ${entry}`, async ({page}) => {
+  await page.clock.install();
+  await page.goto(entry === 'link' ? '/?simulate=1' : '/');
+  if(entry === 'button') await page.getByRole('button',{name:'Simulate Work'}).click();
+  const team=page.getByRole('region',{name:'Equipe'});
+  await expect(team.getByText('Em andamento')).toHaveCount(10);
+  for(const ms of [4000,4000,12000,12000,4000]) await page.clock.fastForward(ms);
+  await expect(page.getByText('Caminho ao lounge')).toBeVisible();
+  await page.clock.fastForward(1200);
+  await expect(page.getByText('Repouso no lounge')).toBeVisible();
+  await expect(team.getByText('Repouso')).toHaveCount(10);
+  await expect(page.locator('#pending button')).toHaveCount(0);
+});
+
+test('os dez se deslocam e repousam em posições distintas enquadradas', async ({page}) => {
+  await page.clock.install();
+  await page.goto('/?simulate=1');
+  const markers=page.locator('.marker:not(.room-marker)');
+  const positions=()=>markers.evaluateAll(es=>es.map(e=>({x:e.offsetLeft,y:e.offsetTop,hidden:e.hidden})));
+  const start=await positions();
+  await page.clock.fastForward(1200);
+  const work=await positions();
+  for(let i=0;i<10;i++) expect(work[i]).not.toEqual(start[i]);
+  for(const ms of [2800,4000,12000,12000,4000,1200]) await page.clock.fastForward(ms);
+  await expect(page.getByText('Repouso no lounge')).toBeVisible();
+  const rest=await positions();
+  expect(rest.every(p=>!p.hidden)).toBeTruthy();
+  expect(new Set(rest.map(p=>`${p.x},${p.y}`)).size).toBe(10);
+  for(let i=0;i<10;i++) expect(rest[i]).not.toEqual(work[i]);
+});
