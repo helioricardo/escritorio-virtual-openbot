@@ -50,3 +50,16 @@ test('seleção por toque mantém nome longo dentro da planta e zoom restringe m
   await expect(marker).toBeHidden();
   await page.close();
 });
+
+test('identifica a sala de espera ao toque no celular', async ({ browser }) => {
+  const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:3,hasTouch:true});
+  await page.goto('/');
+  const room=page.getByRole('button',{name:'Sala de espera',exact:true});
+  await room.tap();
+  await expect(room.locator('span')).toBeVisible();
+  await room.focus();
+  await page.keyboard.press('Enter');
+  await expect(room).toBeFocused();
+  await expect(page.getByRole('status')).toContainText('Sala de espera');
+  await page.close();
+});
