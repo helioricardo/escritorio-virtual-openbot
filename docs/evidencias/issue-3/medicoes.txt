@@ -1,0 +1,2 @@
+desktop: 1003.1 ms entre as chamadas de início das capturas; PNGs idênticos byte a byte.
+celular: 1003.6 ms entre as chamadas de início das capturas; PNGs idênticos byte a byte.
