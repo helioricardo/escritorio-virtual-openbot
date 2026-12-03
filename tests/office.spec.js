@@ -1,12 +1,14 @@
 import { test, expect } from '@playwright/test';
+import { mockStatus } from './fixtures/status.mjs';
 
 test('apresenta dez agentes, estados neutros e identificação acessível', async ({ page }) => {
+  await mockStatus(page);
   await page.goto('/');
   await expect(page.getByRole('heading',{name:'Escritório virtual'})).toBeVisible();
   const team=page.getByRole('region',{name:'Equipe'});
   for (const name of ['Bot','Tech','Design','Dev','QA','DevOps','Financeiro','WhatsApp Orchestrator','Domus','Curador Digital'])
     await expect(team.getByRole('button',{name:new RegExp('^'+name+'(?: |$)')})).toBeVisible();
-  await expect(team.getByText('Sem status')).toHaveCount(10);
+  await expect(team.getByText('Trabalhando')).toHaveCount(10);
   await expect(page.getByText('Sem leitura')).toBeVisible();
   await team.getByRole('button',{name:/^WhatsApp Orchestrator/}).focus();
   await page.keyboard.press('Enter');
@@ -17,6 +19,7 @@ test('apresenta dez agentes, estados neutros e identificação acessível', asyn
 
 test('enquadra Tech Team e restaura a planta, sem cortar o conteúdo em celular', async ({ page }) => {
   await page.setViewportSize({width:390,height:844});
+  await mockStatus(page);
   await page.goto('/');
   await page.getByRole('button',{name:'Tech Team',exact:true}).click();
   await expect(page.getByRole('button',{name:'Tech Team',exact:true})).toHaveAttribute('aria-pressed','true');
@@ -28,6 +31,7 @@ test('enquadra Tech Team e restaura a planta, sem cortar o conteúdo em celular'
 test('renderiza o canvas na resolução física em desktop e celular', async ({ browser }) => {
   for (const [width,height,dpr] of [[1440,900,1],[390,844,3]]) {
     const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:dpr});
+    await mockStatus(page);
     await page.goto('/');
     const size=await page.locator('canvas').evaluate(canvas=>({width:canvas.width,height:canvas.height,cssWidth:canvas.clientWidth,cssHeight:canvas.clientHeight,dpr:devicePixelRatio}));
     expect(size.width).toBe(size.cssWidth*size.dpr);
@@ -38,8 +42,9 @@ test('renderiza o canvas na resolução física em desktop e celular', async ({ 
 
 test('seleção por toque mantém nome longo dentro da planta e zoom restringe marcadores', async ({ browser }) => {
   const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:3,hasTouch:true});
+  await mockStatus(page);
   await page.goto('/');
-  const marker=page.getByRole('button',{name:'WhatsApp Orchestrator, Comunicações, Sem status'});
+  const marker=page.getByRole('button',{name:'WhatsApp Orchestrator, Comunicações, Trabalhando'});
   await marker.tap();
   await expect(page.getByRole('status')).toContainText('WhatsApp Orchestrator');
   const bounds=await marker.locator('span').evaluate(el=>{const r=el.getBoundingClientRect();return {left:r.left,right:r.right,width:innerWidth}});
@@ -53,6 +58,7 @@ test('seleção por toque mantém nome longo dentro da planta e zoom restringe m
 
 test('identifica a sala de espera ao toque no celular', async ({ browser }) => {
   const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:3,hasTouch:true});
+  await mockStatus(page);
   await page.goto('/');
   const room=page.getByRole('button',{name:'Sala de espera',exact:true});
   await room.tap();

@@ -1,6 +1,8 @@
 import { test, expect } from '@playwright/test';
+import { mockStatus } from './fixtures/status.mjs';
 
 test('simulação demonstra duas pendências independentes e restaura estado neutro', async ({ page }) => {
+  await mockStatus(page);
   await page.goto('/?simulate=1');
   await expect(page.getByText('Simulation', {exact:true})).toBeVisible();
   await expect(page.getByText('Em andamento').first()).toBeVisible();
@@ -22,13 +24,14 @@ test('simulação demonstra duas pendências independentes e restaura estado neu
   await expect(page.getByText('Repouso no lounge')).toBeVisible();
   await page.getByRole('button',{name:'Sair da simulação'}).click();
   await expect(page.getByText('Simulation', {exact:true})).toBeHidden();
-  await expect(page.getByRole('region',{name:'Equipe'}).getByText('Sem status')).toHaveCount(10);
+  await expect(page.getByRole('region',{name:'Equipe'}).getByText('Trabalhando')).toHaveCount(10);
   await expect(page.getByText('Nenhuma espera informada.',{exact:false})).toBeVisible();
 });
 
 test('personagem se desloca, espera até última resolução e fica imóvel no repouso', async ({ page }) => {
   const writes=[];
   page.on('request',r=>{if(!['GET','HEAD'].includes(r.method())) writes.push(r.url())});
+  await mockStatus(page);
   await page.goto('/');
   await page.getByRole('button',{name:'Simulate Work'}).click();
   const marker=page.getByRole('button',{name:/^Tech, Tech Team,/});
@@ -65,6 +68,7 @@ test('personagem se desloca, espera até última resolução e fica imóvel no r
 
 
 test('resolver autorização primeiro preserva resposta e restaura a sala selecionada', async ({page}) => {
+  await mockStatus(page);
   await page.goto('/');
   await page.getByRole('button',{name:'Sala de espera',exact:true}).click();
   await page.getByRole('button',{name:'Simulate Work'}).click();
@@ -80,6 +84,7 @@ test('resolver autorização primeiro preserva resposta e restaura a sala seleci
 });
 
 test('Design caminha para a estação durante a demonstração e volta ao estado neutro ao sair', async ({page}) => {
+  await mockStatus(page);
   await page.goto('/');
   const marker=page.getByRole('button',{name:/^Design, Tech Team,/});
   const center=async()=>{const b=await marker.boundingBox(), v=await page.locator('#viewport').boundingBox();return [b.x+b.width/2-v.x,b.y+b.height/2-v.y]};
@@ -89,13 +94,14 @@ test('Design caminha para a estação durante a demonstração e volta ao estado
   await page.waitForTimeout(350);
   expect(await center()).not.toEqual(neutral);
   await page.getByRole('button',{name:'Sair da simulação'}).click();
-  await expect(marker).toHaveAccessibleName('Design, Tech Team, Sem status');
+  await expect(marker).toHaveAccessibleName('Design, Tech Team, Trabalhando');
   expect(await center()).toEqual(neutral);
   await page.waitForTimeout(1200);
   expect(await center()).toEqual(neutral);
 });
 
 test('sala selecionada acompanha as pendências e mantém foco nos controles', async ({page}) => {
+  await mockStatus(page);
   await page.goto('/');
   await page.getByRole('button',{name:'Sala de espera',exact:true}).click();
   await page.getByRole('button',{name:'Simulate Work'}).click();
@@ -121,6 +127,7 @@ test('sala selecionada acompanha as pendências e mantém foco nos controles', a
 
 test('ambas entradas iniciam dia automático para toda a equipe sem apagar tópicos', async ({page}) => {
   await page.clock.install();
+  await mockStatus(page);
   for (const entry of ['link', 'button']) {
     await page.goto(entry === 'link' ? '/?simulate=1' : '/');
     if (entry === 'button') await page.getByRole('button',{name:'Simulate Work'}).click();
@@ -141,12 +148,13 @@ test('ambas entradas iniciam dia automático para toda a equipe sem apagar tópi
     await expect(page.getByRole('button',{name:/Abrir pendência: Aprovação do plano/})).toBeVisible();
     await page.getByRole('button',{name:'Sair da simulação'}).click();
     await page.clock.fastForward(30000);
-    await expect(team.getByText('Sem status')).toHaveCount(10);
+    await expect(team.getByText('Trabalhando')).toHaveCount(10);
   }
 });
 
 for (const entry of ['link', 'button']) test(`dia automático completo por ${entry}`, async ({page}) => {
   await page.clock.install();
+  await mockStatus(page);
   await page.goto(entry === 'link' ? '/?simulate=1' : '/');
   if(entry === 'button') await page.getByRole('button',{name:'Simulate Work'}).click();
   const team=page.getByRole('region',{name:'Equipe'});
@@ -161,6 +169,7 @@ for (const entry of ['link', 'button']) test(`dia automático completo por ${ent
 
 test('os dez se deslocam e repousam em posições distintas enquadradas', async ({page}) => {
   await page.clock.install();
+  await mockStatus(page);
   await page.goto('/?simulate=1');
   const markers=page.locator('.marker:not(.room-marker):not(.lounge-marker)');
   const positions=()=>markers.evaluateAll(es=>es.map(e=>({x:e.offsetLeft,y:e.offsetTop,hidden:e.hidden})));

@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { mockStatus } from './fixtures/status.mjs';
 
 const names = ['Bot', 'Tech', 'Design', 'Dev', 'QA', 'DevOps', 'Financeiro', 'WhatsApp Orchestrator', 'Domus', 'Curador Digital'];
 
@@ -10,6 +11,7 @@ for (const device of [
   test(`lounge em repouso permite selecionar cada pessoa por ${device.name}`, async ({ browser }) => {
     const page = await browser.newPage(device);
     await page.clock.install();
+    await mockStatus(page);
     await page.goto('/?simulate=1');
     for (const ms of [4000, 4000, 12000, 12000, 4000, 1200]) await page.clock.fastForward(ms);
     await expect(page.getByText('Repouso no lounge')).toBeVisible();
@@ -46,6 +48,7 @@ for (const device of [
 test('alvo coletivo fica disponível na planta e não cobre pessoas', async ({ browser }) => {
   for (const viewport of [{width:1440,height:900},{width:390,height:844},{width:320,height:700}]) {
     const page=await browser.newPage({viewport});
+    await mockStatus(page);
     await page.goto('/');
     const lounge=page.getByRole('button',{name:'Abrir lounge'});
     const a=await lounge.boundingBox();
