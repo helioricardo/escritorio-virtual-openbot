@@ -843,6 +843,53 @@ el('v-labels').onclick = (e) => { const on = labels.classList.toggle('off'); e.c
 if (Q.get('demo') === '1') {
   setInterval(demoStep, 8000);
   addEventListener('keydown', (e) => { if ((e.key === 'd' || e.key === 'D') && !e.target.closest('textarea,input')) demoStep(); });
+} else {
+  // Status real (issue #17): consome /api/status (server/status-server.mjs, que já
+  // fala com o ovo-bridge — ver PR #15) e reaplica a regra de sala do ADR 0001:
+  // working fica na mesa da equipe, queued/blocked (precisa de você) vai para a
+  // Sala do Hélio, ready/idle/stopped/unknown (sem tarefa) vai para o Lounge.
+  const REAL_TO_LOCAL = { working: 'working', queued: 'waiting', ready: 'idle', unknown: 'idle' };
+  const REAL_ACT = { working: 'Em atividade', waiting: 'Aguardando sua ação', idle: '' };
+  const dataMode = el('data-mode');
+  let live = false;
+  function setLive(on) {
+    if (live === on) return;
+    live = on;
+    dataMode.className = on ? 'live' : 'demo';
+    dataMode.innerHTML = on ? '<i class="dot live"></i>Ao vivo · somente leitura' : '<i class="dot demo"></i>Prévia · dados de exemplo';
+  }
+  function applyRealStatus(list) {
+    list.forEach(({ name, status }) => {
+      const a = AGENTS.find((x) => x.name === name);
+      if (!a) return;
+      const local = REAL_TO_LOCAL[status] || 'idle';
+      if (a.walk) return; // em trânsito: o próximo poll reavalia quando chegar
+      if (a.status === local) {
+        // Mesmo balde de status (ex.: o balde de exemplo já era "waiting" e o
+        // real também caiu em "waiting"): não há sala para mudar, mas o texto
+        // da atividade ainda precisa refletir o dado real, não o de exemplo.
+        if (a.act !== REAL_ACT[local]) { a.act = REAL_ACT[local]; renderUI(); }
+        return;
+      }
+      moveTo(a, local, REAL_ACT[local]);
+    });
+    setLive(true);
+  }
+  async function pollStatus() {
+    try {
+      // Caminho relativo à base do documento: um fetch absoluto ('/api/status')
+      // ignora qualquer prefixo de deploy (ex.: /escritorio-dev/pr-19/) e sempre
+      // resolve para a raiz do domínio, causando 404 silencioso (mascarado pelo
+      // catch abaixo) em qualquer ambiente que não sirva a app na raiz.
+      const res = await fetch(new URL('api/status', document.baseURI), { cache: 'no-store' });
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data.agents) && data.agents.length) applyRealStatus(data.agents);
+      }
+    } catch { /* bridge/status server fora do ar: mantém a última posição conhecida */ }
+  }
+  pollStatus();
+  setInterval(pollStatus, 5000);
 }
 // Rodapé: roda do mouse rola na horizontal; setas ‹ › avançam uma página; somem quando todos os cartões cabem.
 {
