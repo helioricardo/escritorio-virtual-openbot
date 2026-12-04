@@ -1,6 +1,6 @@
 # ADR 0003 · Mount read-only do `openbot.db` e internalização do bridge
 
-- Status: infraestrutura implementada e verificada ponta a ponta; porte do código para dentro do `status-server.mjs` ainda pendente (Dev).
+- Status: infraestrutura e porte do código implementados e verificados (issue #20, PR a confirmar). Pendente apenas o Persistent Storage/bind-mount nos apps Coolify (DevOps, depois do merge desta issue) — ver seção "Pendente" abaixo.
 - Data: 2026-12-04.
 
 ## Contexto
@@ -28,10 +28,14 @@ Conclusão: não é seguro exportar o arquivo **vivo** do `openbot.db` por NFS e
 4. **Mount no host Coolify** — NFS client instalado na VM `192.168.86.123`; montado em `/srv/openbot-bridge` com `ro,soft,timeo=30`, persistido em `/etc/fstab` (`_netdev`) para sobreviver a reinícios da VM.
 5. **Verificação ponta a ponta** — confirmado, a partir da própria VM do Coolify, que o arquivo é legível e tem atraso de poucos segundos em relação ao `openbot.db` real.
 
-## Pendente (fora do escopo de infra, decisão/implementação do projeto)
+## Resolução do porte de código (issue #20)
 
-1. Nos apps Coolify (`escritorio-virtual-openbot-dev-git`, `escritorio-validacao-preview`): adicionar `/srv/openbot-bridge` como Persistent Storage (bind mount) apontando para o path já montado na VM.
-2. No `status-server.mjs`: internalizar a lógica hoje em `ovo-bridge/bridge.py` — as mesmas consultas e a função `derivePhase()` documentadas no [ADR 0001](0001-derivacao-de-fase-real.md) e no [ADR 0002](0002-janela-de-status.md) — usando `better-sqlite3` em modo `readonly: true`, lendo de um novo `.env` `OPENBOT_DB_PATH` (ex.: `/srv/openbot-bridge/openbot-snapshot.db`). Isso substitui `BRIDGE_URL`/`BRIDGE_TOKEN` como mecanismo de leitura — não coexiste com o bridge, é uma troca.
+O item 2 abaixo foi implementado: `status-server.mjs` internaliza as mesmas consultas e a mesma lógica de `derivePhase()` que `ovo-bridge/bridge.py` usava (ADR 0001/0002), lendo via `better-sqlite3` em modo `readonly: true`, parametrizado por `OPENBOT_DB_PATH` (`.env.example`). `BRIDGE_URL`/`BRIDGE_TOKEN` e qualquer chamada de rede ao bridge foram removidos do código do app — troca completa, não modo alternativo. Teste unitário cobre as seis fases e agente ausente, com fixture SQLite próprio (`tests/fixtures/openbot-db.mjs`). O `ovo-bridge` em si não foi desligado: continua em produção só para o frontend do OVO, fora do escopo desta issue.
+
+## Pendente (fora do escopo desta issue, decisão/implementação de DevOps)
+
+1. Nos apps Coolify (`escritorio-virtual-openbot-dev-git`, `escritorio-validacao-preview`): adicionar `/srv/openbot-bridge` como Persistent Storage (bind mount) apontando para o path já montado na VM. Sem isso, `OPENBOT_DB_PATH` não encontra o arquivo nesses ambientes publicados.
+2. ~~No `status-server.mjs`: internalizar a lógica hoje em `ovo-bridge/bridge.py`~~ — feito, ver "Resolução" acima.
 3. Self-host de host único: quem roda OpenBot e o escritório na mesma máquina pode apontar `OPENBOT_DB_PATH` direto para o `openbot.db` local (ou para um snapshot local, pelo mesmo motivo de WAL descrito acima, se preferir não arriscar lock mesmo em leitura local) — sem precisar de NFS.
 
 ## Consequência

@@ -10,20 +10,20 @@ A interface oferece visão geral, foco em sala ou agente, zoom, rotação de 90�
 
 ## Status real: somente leitura
 
-Fora da demonstração, o navegador consulta `api/status` a cada cinco segundos, relativo à base do documento. O servidor local de status consulta o `ovo-bridge` usando `BRIDGE_URL` e `BRIDGE_TOKEN`, por padrão também a cada cinco segundos; o navegador não acessa o banco nem recebe o token da ponte. O Vite faz o proxy de `/api` para o servidor local, que escuta em loopback. A configuração de proxy e acesso precisa ser preservada pelo ambiente de publicação.
+Fora da demonstração, o navegador consulta `api/status` a cada cinco segundos, relativo à base do documento. O servidor local de status lê o `openbot.db` (ou um snapshot/mount somente leitura dele) diretamente, via `better-sqlite3` em modo `readonly: true`, apontado por `OPENBOT_DB_PATH` (ver `.env.example`), também a cada cinco segundos por padrão; o navegador não acessa o banco diretamente. O Vite faz o proxy de `/api` para o servidor local, que escuta em loopback. A configuração de proxy e acesso precisa ser preservada pelo ambiente de publicação.
 
-Esse caminho via `ovo-bridge` está em transição: a infraestrutura de um mount somente leitura do `openbot.db` (via snapshot + NFS) já está implementada e verificada, conforme o [ADR 0003](adr/0003-mount-readonly-openbot-db.md). Falta internalizar a leitura no `status-server.mjs` via `OPENBOT_DB_PATH`, substituindo `BRIDGE_URL`/`BRIDGE_TOKEN`.
+A leitura via `ovo-bridge` (`BRIDGE_URL`/`BRIDGE_TOKEN`) foi substituída por completo pela leitura direta acima — não é um modo alternativo, é uma troca (issue #20, ADR 0001/0003): o código deste projeto não faz mais nenhuma chamada de rede ao bridge. O mount somente leitura do `openbot.db` (via snapshot + NFS) está implementado e verificado conforme o [ADR 0003](adr/0003-mount-readonly-openbot-db.md). O `ovo-bridge` continua existindo como serviço separado só para o frontend do OVO, fora do escopo deste projeto.
 
-A ponte deriva seis fases; o servidor as reduz aos estados usados na cena, segundo o [ADR 0001](adr/0001-derivacao-de-fase-real.md):
+A derivação de fase, antes feita pelo bridge, agora roda dentro do `status-server.mjs`, com as mesmas seis fases; o servidor as reduz aos estados usados na cena, segundo o [ADR 0001](adr/0001-derivacao-de-fase-real.md):
 
-| Fase da ponte | Estado na cena | Destino |
+| Fase derivada | Estado na cena | Destino |
 |---|---|---|
 | `working` | Em atividade | Mesa da equipe |
 | `blocked` ou `restarting` | Precisa de você | Sala do Hélio |
 | `ready` ou `idle` | Sem tarefa | Lounge |
 | `stopped`, fase desconhecida ou agente ausente | Sem tarefa | Lounge |
 
-O [ADR 0002](adr/0002-janela-de-status.md) registra a janela de dez minutos para evidência recente de trabalho na ponte; isso não significa que cada agente tenha recebido atividade nesse intervalo, nem altera as outras janelas do ADR 0001. O texto de atividade real é genérico, como “Em atividade” ou “Aguardando sua ação”; não é um resumo da tarefa.
+O [ADR 0002](adr/0002-janela-de-status.md) registra a janela de dez minutos para evidência recente de trabalho; isso não significa que cada agente tenha recebido atividade nesse intervalo, nem altera as outras janelas do ADR 0001. O texto de atividade real é genérico, como “Em atividade” ou “Aguardando sua ação”; não é um resumo da tarefa.
 
 Antes de uma resposta válida não vazia, a cena mostra dados iniciais de exemplo e o selo “Prévia · dados de exemplo”. Após receber status, mostra “Ao vivo · somente leitura”. Se a consulta falhar ou vier sem agentes, mantém a última posição conhecida e não sinaliza a falha; assim, o selo ao vivo não garante que os dados continuem atualizados. Os personagens em trânsito são reavaliados após chegar, em uma consulta posterior.
 
@@ -35,7 +35,7 @@ Com `?demo=1`, a cena usa uma sequência local de exemplo a cada oito segundos; 
 
 - O [PR #24](https://github.com/helioricardo/escritorio-virtual-openbot/pull/24), ligado à [issue #25](https://github.com/helioricardo/escritorio-virtual-openbot/issues/25), propõe o rótulo D · Degrau sem haste. Na base documentada acima ele ainda não está integrado; a cena usa a haste atual.
 - A [issue #22](https://github.com/helioricardo/escritorio-virtual-openbot/issues/22) trata de tornar o indicador e o resumo de atividade mais informativos; o status real atual não fornece resumo da tarefa.
-- A [issue #21](https://github.com/helioricardo/escritorio-virtual-openbot/issues/21) trata de envio real de mensagens; a [issue #20](https://github.com/helioricardo/escritorio-virtual-openbot/issues/20), de avaliar leitura direta do banco em lugar da ponte; a [issue #26](https://github.com/helioricardo/escritorio-virtual-openbot/issues/26), de espera por outro agente. Consulte as issues para decisões, critérios e situação atual.
+- A [issue #21](https://github.com/helioricardo/escritorio-virtual-openbot/issues/21) trata de envio real de mensagens; a [issue #26](https://github.com/helioricardo/escritorio-virtual-openbot/issues/26), de espera por outro agente. Consulte as issues para decisões, critérios e situação atual.
 - A revisão histórica previa, entre outros pontos, autenticação e ingestão por Worker/Durable Object, conversas nativas, painel de uso e monitoramento do feed. Não se deve inferir que esses recursos estejam implementados ou autorizados para publicação a partir daquela proposta.
 
 ## Endereços e implantação

@@ -1,5 +1,9 @@
 import { test, expect } from '@playwright/test';
-import { computeStatuses } from '../server/status-server.mjs';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { computeStatuses, readAgentPhases } from '../server/status-server.mjs';
+import { buildFixtureDb } from './fixtures/openbot-db.mjs';
 
 test('fase "working" vira status "working"', () => {
   const [status] = computeStatuses([{ name: 'Dev', phase: 'working' }], ['Dev']);
@@ -42,4 +46,75 @@ test('mapeia a lista inteira na ordem dos nomes do escritório, ignorando agente
     { name: 'Financeiro', status: 'ready' },
     { name: 'DevOps', status: 'working' },
   ]);
+});
+
+// readAgentPhases(): derivação das 6 fases (ADR 0001/0002) lendo direto de
+// um fixture SQLite próprio (mesmas tabelas/colunas do openbot.db real),
+// sem depender do snapshot de produção nem do ovo-bridge.
+test.describe('readAgentPhases (leitura direta do openbot.db)', () => {
+  const NOW = Date.parse('2026-12-04T12:00:00Z');
+  const iso = (msAgo) => new Date(NOW - msAgo).toISOString();
+  let dir;
+
+  test.beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'openbot-db-fixture-'));
+  });
+
+  test.afterEach(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  function phaseOf(agents) {
+    const dbPath = join(dir, 'fixture.db');
+    buildFixtureDb(dbPath, agents);
+    const [result] = readAgentPhases(dbPath, NOW);
+    return result.phase;
+  }
+
+  test('"blocked": espera aberta (woken_at nulo) vence qualquer outro sinal', () => {
+    expect(phaseOf([{ name: 'Dev', waitOpen: true, activeTurnId: 'turn-1' }])).toBe('blocked');
+  });
+
+  test('"restarting": atividade de reinício dentro de RESTART_WINDOW_MS (5min)', () => {
+    expect(phaseOf([{ name: 'Dev', restartAt: iso(60_000) }])).toBe('restarting');
+  });
+
+  test('"working": turno ativo (active_turn_id não nulo e projection_turns.status = "running")', () => {
+    expect(phaseOf([{ name: 'Dev', activeTurnId: 'turn-1' }])).toBe('working');
+  });
+
+  // ADR 0001, ressalva de implementação (DevOps): active_turn_id isolado já
+  // dessincronizou de projection_turns.status num incidente real (restart
+  // manual do OpenBot, entrega órfã). Sem essa validação cruzada, um agente
+  // seria exibido como "trabalhando" indefinidamente por um ponteiro obsoleto.
+  test('"stopped": active_turn_id aponta para um turno que não está "running" (ponteiro dessincronizado) e não há outra evidência', () => {
+    expect(phaseOf([{ name: 'Dev', activeTurnId: 'turn-1', turnStatus: 'completed' }])).toBe('stopped');
+  });
+
+  test('"working": sem turno ativo, mas com evidência recente de trabalho (STATUS_WINDOW_MS, 10min)', () => {
+    expect(phaseOf([{ name: 'Dev', lastActivityAt: iso(5 * 60_000) }])).toBe('working');
+  });
+
+  test('"ready": sessão ativa e recente (READY_WINDOW_MS, 10min)', () => {
+    expect(phaseOf([{ name: 'Dev', session: { state: 'active', updatedAt: iso(2 * 60_000) } }])).toBe('ready');
+  });
+
+  test('"idle": sessão existe mas está velha demais para "ready"', () => {
+    expect(phaseOf([{ name: 'Dev', session: { state: 'inactive', updatedAt: iso(60 * 60_000) } }])).toBe('idle');
+  });
+
+  test('"stopped": nenhuma linha de sessão', () => {
+    expect(phaseOf([{ name: 'Dev' }])).toBe('stopped');
+  });
+
+  test('agente ausente do banco não aparece no resultado de readAgentPhases (fica "unknown" só depois, via computeStatuses)', () => {
+    const dbPath = join(dir, 'fixture.db');
+    buildFixtureDb(dbPath, [{ name: 'Dev', activeTurnId: 'turn-1' }]);
+    const agents = readAgentPhases(dbPath, NOW);
+    expect(agents).toEqual([{ name: 'Dev', phase: 'working' }]);
+    expect(computeStatuses(agents, ['Dev', 'Fantasma'])).toEqual([
+      { name: 'Dev', status: 'working' },
+      { name: 'Fantasma', status: 'unknown' },
+    ]);
+  });
 });
