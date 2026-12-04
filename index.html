@@ -1,1 +1,79 @@
-<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Escritório virtual</title></head><body><div id="app"><header><div class="brand"><b>O</b><div><small>OPENBOT · ESPAÇO DE TRABALHO</small><h1>Escritório virtual</h1></div></div><span id="badge" hidden>Simulation</span><span id="live-badge" hidden>Status ao vivo · somente leitura</span><button id="reset">Visão geral</button></header><section class="intro"><small>SEU ESPAÇO, DE RELANCE</small><h2>Bem-vindo ao escritório.</h2><p>Explore os ambientes e encontre cada agente.</p></section><nav aria-label="Enquadramento da planta"><button id="overview" aria-pressed="true">Planta completa</button><button id="tech" aria-pressed="false">Tech Team</button></nav><main><section class="scene" aria-label="Planta tridimensional"><div id="viewport"><div id="markers"></div></div><p class="scene-note">Selecione uma estação para conhecer o agente</p></section><section class="panel" aria-label="Equipe"><small>PESSOAS E ESPAÇOS</small><h3>Equipe</h3><p>Selecione um nome na lista ou na planta.</p><label for="search">Buscar agente</label><input id="search" type="search" placeholder="Buscar por nome"><div id="list"></div><div id="detail" role="status"><strong>Selecione um agente</strong><p>O nome e a sala aparecem aqui.</p></div><div class="usage"><span>Uso semanal</span><b>Sem leitura</b><p>Aguardando primeira leitura.</p></div></section></main><section class="waiting"><h3>Sala de espera</h3><p id="waiting-copy">Nenhuma espera informada. A ocupação aparece somente quando houver dados explícitos.</p><div id="pending"></div></section><section id="conversation" class="waiting" hidden><h3>Conversa demonstrativa</h3><p id="thread"></p><label for="reply">Compor resposta</label><textarea id="reply" rows="3" placeholder="Escreva um rascunho local"></textarea><p><button disabled>Enviar indisponível</button> Entrega: não enviada · Integração indisponível nesta prévia.</p><button id="resolve">Resolver pendência demonstrativa</button></section><footer><span>Prévia local · sem conexão com dados reais</span> <button id="simulate">Simulate Work</button><div id="simulation-controls" hidden><p id="stage"></p><button id="advance">Avançar demonstração</button></div></footer></div><script type="module" src="/src/main.js"></script></body></html>
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Escritório OpenBot</title>
+</head>
+<body>
+<div id="stage" aria-label="Cena 3D do escritório"></div>
+<div id="labels"></div>
+
+<!-- Painel flutuante: escritório (contadores, filtros, salas) -->
+<section class="panel office" id="p-office" aria-label="Escritório">
+  <header class="ph">
+    <span class="logo" aria-hidden="true">O</span>
+    <div class="brand"><b>Escritório OpenBot</b><small><i class="dot demo"></i>Prévia · dados de exemplo</small></div>
+    <span class="clock" id="clock"></span>
+    <button class="min" data-min="p-office" aria-expanded="true" aria-label="Minimizar painel do escritório">–</button>
+  </header>
+  <div class="pbody">
+    <div class="counters" role="group" aria-label="Contadores">
+      <button class="counter" data-filter="working"><b id="c-working">0</b><span>trabalhando</span></button>
+      <button class="counter hot" data-filter="waiting"><b id="c-waiting">0</b><span>precisam de você</span></button>
+      <button class="counter" data-filter="idle"><b id="c-idle">0</b><span>sem tarefa</span></button>
+    </div>
+    <div class="filters" role="group" aria-label="Filtrar agentes por status">
+      <button data-filter="all" aria-pressed="true">Todos <span id="f-all"></span></button>
+      <button data-filter="working" aria-pressed="false">Trabalhando <span id="f-working"></span></button>
+      <button data-filter="waiting" aria-pressed="false">Precisam de você <span id="f-waiting"></span></button>
+      <button data-filter="idle" aria-pressed="false">Sem tarefa <span id="f-idle"></span></button>
+    </div>
+    <div class="rooms" id="room-list"></div>
+  </div>
+</section>
+
+<!-- Painel flutuante: conversa (mockup, sem envio) -->
+<section class="panel chat" id="p-chat" role="dialog" aria-modal="false" aria-labelledby="chat-name" hidden>
+  <header class="ph">
+    <span class="av lg" id="chat-av" aria-hidden="true"></span>
+    <div class="who"><b id="chat-name"></b> <span class="role" id="chat-role"></span><small id="chat-status"></small></div>
+    <button class="min" data-min="p-chat" aria-expanded="true" aria-label="Minimizar conversa">–</button>
+    <button class="x" id="chat-close" aria-label="Fechar conversa">×</button>
+  </header>
+  <div class="pbody">
+    <p class="notice">Mockup visual. Nenhuma mensagem é lida nem enviada de verdade.</p>
+    <div class="msgs" id="chat-msgs"></div>
+    <label class="composer"><span>Mensagem</span><textarea id="chat-text" rows="3"></textarea></label>
+    <div class="crow"><small>Envio real fica para um lote futuro</small><button disabled aria-disabled="true">Enviar</button></div>
+  </div>
+</section>
+
+<!-- Painel flutuante: câmera -->
+<nav class="panel cam" id="p-cam" aria-label="Câmera">
+  <div class="pbody">
+    <button id="v-home" title="Visão geral">⌂ <span>Visão geral</span></button>
+    <span class="seg" role="group" aria-label="Modo de visão">
+      <button id="v-3d" aria-pressed="true">3D</button><button id="v-2d" aria-pressed="false">2D</button>
+    </span>
+    <button id="rot-l" aria-label="Girar para a esquerda" title="Girar 90°">⟲</button>
+    <button id="rot-r" aria-label="Girar para a direita" title="Girar 90°">⟳</button>
+    <button id="z-out" aria-label="Afastar" title="Afastar">−</button>
+    <button id="z-in" aria-label="Aproximar" title="Aproximar">+</button>
+    <button id="v-labels" aria-pressed="true" title="Mostrar rótulos">🏷 <span>Rótulos</span></button>
+    <span class="hint" id="hint">Arrastar: mover · roda ou pinça: zoom · ⟲ ⟳: girar 90° · clique no nome da sala: aproximar</span>
+  </div>
+  <button class="min" data-min="p-cam" aria-expanded="true" aria-label="Minimizar câmera">–</button>
+</nav>
+
+<!-- Rodapé fixo com todos os agentes -->
+<footer class="dock" aria-label="Agentes">
+  <button class="dock-nav" id="dock-prev" aria-label="Agentes anteriores" title="Anteriores">‹</button>
+  <div class="cards" id="cards"></div>
+  <button class="dock-nav" id="dock-next" aria-label="Próximos agentes" title="Próximos">›</button>
+</footer>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

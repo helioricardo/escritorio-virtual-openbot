@@ -1,71 +1,98 @@
 import { test, expect } from '@playwright/test';
-import { mockStatus } from './fixtures/status.mjs';
 
-test('apresenta dez agentes, estados neutros e identificação acessível', async ({ page }) => {
-  await mockStatus(page);
+const ROOM_NAMES = ['Sala do Hélio', 'Sala do Bot', 'Lounge', 'Tech Team', 'Áreas', 'Coworking'];
+const AGENT_NAMES = ['Bot', 'Tech', 'Design', 'Dev', 'QA', 'DevOps', 'Financeiro', 'Curador Digital', 'Domus', 'WhatsApp Orchestrator'];
+
+test('apresenta as 6 salas e os 10 agentes com nome e status sempre visíveis', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByRole('heading',{name:'Escritório virtual'})).toBeVisible();
-  const team=page.getByRole('region',{name:'Equipe'});
-  for (const name of ['Bot','Tech','Design','Dev','QA','DevOps','Financeiro','WhatsApp Orchestrator','Domus','Curador Digital'])
-    await expect(team.getByRole('button',{name:new RegExp('^'+name+'(?: |$)')})).toBeVisible();
-  await expect(team.getByText('Trabalhando')).toHaveCount(10);
-  await expect(page.getByText('Sem leitura')).toBeVisible();
-  await team.getByRole('button',{name:/^WhatsApp Orchestrator/}).focus();
-  await page.keyboard.press('Enter');
-  await expect(team.getByRole('button',{name:/^WhatsApp Orchestrator/})).toBeFocused();
-  await expect(page.getByRole('status')).toContainText('WhatsApp Orchestrator');
-  await expect(page.getByRole('status')).toContainText('Comunicações');
+  for (const name of ROOM_NAMES) await expect(page.getByRole('button', { name: new RegExp(`^${name} `) })).toBeVisible();
+  const cards = page.locator('#cards .card');
+  await expect(cards).toHaveCount(AGENT_NAMES.length);
+  for (const name of AGENT_NAMES) await expect(page.locator('#cards .card b').filter({ hasText: new RegExp(`^${name}$`) })).toBeVisible();
+  // Rótulo de nome sobre a cabeça: sempre visível, um por agente.
+  await expect(page.locator('#labels .tag .pill span').filter({ hasText: /./ })).toHaveCount(AGENT_NAMES.length);
 });
 
-test('enquadra Tech Team e restaura a planta, sem cortar o conteúdo em celular', async ({ page }) => {
-  await page.setViewportSize({width:390,height:844});
-  await mockStatus(page);
+test('contadores e filtros refletem os status de exemplo', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button',{name:'Tech Team',exact:true}).click();
-  await expect(page.getByRole('button',{name:'Tech Team',exact:true})).toHaveAttribute('aria-pressed','true');
-  await page.getByRole('button',{name:'Planta completa'}).click();
-  await expect(page.getByRole('button',{name:'Planta completa'})).toHaveAttribute('aria-pressed','true');
-  expect(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await expect(page.locator('#c-working')).toHaveText('6');
+  await expect(page.locator('#c-waiting')).toHaveText('2');
+  await expect(page.locator('#c-idle')).toHaveText('2');
+  await page.locator('.filters button[data-filter=working]').click();
+  await expect(page.locator('.filters button[aria-pressed=true]')).toHaveText(/Trabalhando/);
+  await expect(page.locator('#cards .card:not(.dim)')).toHaveCount(6);
 });
 
-test('renderiza o canvas na resolução física em desktop e celular', async ({ browser }) => {
-  for (const [width,height,dpr] of [[1440,900,1],[390,844,3]]) {
-    const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:dpr});
-    await mockStatus(page);
-    await page.goto('/');
-    const size=await page.locator('canvas').evaluate(canvas=>({width:canvas.width,height:canvas.height,cssWidth:canvas.clientWidth,cssHeight:canvas.clientHeight,dpr:devicePixelRatio}));
-    expect(size.width).toBe(size.cssWidth*size.dpr);
-    expect(size.height).toBe(size.cssHeight*size.dpr);
-    await page.close();
-  }
+test('(r2-a) arrastar com o botão esquerdo move a câmera sem girar', async ({ page }) => {
+  await page.goto('/');
+  const before = await page.evaluate(() => window.__office.camera.position.clone());
+  const box = await page.locator('#stage').boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 120, box.y + box.height / 2 + 40, { steps: 6 });
+  await page.mouse.up();
+  await page.waitForTimeout(100);
+  const after = await page.evaluate(() => window.__office.camera.position.clone());
+  expect(after).not.toEqual(before);
+  // Isometria fixa: a elevação (componente y da direção câmera->alvo) não muda ao
+  // arrastar (só pan, nunca giro ou inclinação).
+  const tilt = await page.evaluate(() => {
+    const { camera, controls } = window.__office;
+    return camera.position.clone().sub(controls.target).normalize().y;
+  });
+  expect(tilt).toBeCloseTo(0.5774, 2);
 });
 
-test('seleção por toque mantém nome longo dentro da planta e zoom restringe marcadores', async ({ browser }) => {
-  const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:3,hasTouch:true});
-  await mockStatus(page);
+test('(r2-b) os botões ⟲ ⟳ giram 90° mantendo a inclinação isométrica', async ({ page }) => {
   await page.goto('/');
-  const marker=page.getByRole('button',{name:'WhatsApp Orchestrator, Comunicações, Trabalhando'});
-  await marker.tap();
-  await expect(page.getByRole('status')).toContainText('WhatsApp Orchestrator');
-  const bounds=await marker.locator('span').evaluate(el=>{const r=el.getBoundingClientRect();return {left:r.left,right:r.right,width:innerWidth}});
-  expect(bounds.left).toBeGreaterThanOrEqual(0);
-  expect(bounds.right).toBeLessThanOrEqual(bounds.width);
-  await page.getByRole('button',{name:'Tech Team',exact:true}).click();
-  await expect(page.locator('.marker:visible')).toHaveCount(5);
-  await expect(marker).toBeHidden();
-  await page.close();
+  // A inclinação isométrica fixa é a componente y da direção câmera->alvo normalizada
+  // (~0.5774 = 1/√3); girar (azimute) só muda x/z dessa direção, nunca a elevação.
+  const tilt = () => page.evaluate(() => {
+    const { camera, controls } = window.__office;
+    return camera.position.clone().sub(controls.target).normalize().y;
+  });
+  const before = await tilt();
+  await page.getByRole('button', { name: 'Girar para a direita' }).click();
+  await page.waitForFunction(() => !window.__office.tw);
+  const after = await tilt();
+  expect(after).toBeCloseTo(before, 2);
 });
 
-test('identifica a sala de espera ao toque no celular', async ({ browser }) => {
-  const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:3,hasTouch:true});
-  await mockStatus(page);
+test('(r2-c) clicar no cabeçalho da sala no painel aproxima a sala', async ({ page }) => {
   await page.goto('/');
-  const room=page.getByRole('button',{name:'Sala de espera',exact:true});
-  await room.tap();
-  await expect(room.locator('span')).toBeVisible();
-  await room.focus();
-  await page.keyboard.press('Enter');
-  await expect(room).toBeFocused();
-  await expect(page.getByRole('status')).toContainText('Sala de espera');
-  await page.close();
+  const zoomBefore = await page.evaluate(() => window.__office.camera.zoom);
+  await page.getByRole('button', { name: /^Sala do Hélio /, exact: false }).click();
+  await page.waitForTimeout(700);
+  const zoomAfter = await page.evaluate(() => window.__office.camera.zoom);
+  expect(zoomAfter).not.toBe(zoomBefore);
+});
+
+test('(r2-e) alterna entre 3D e 2D', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: '3D' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: '2D' }).click();
+  await expect(page.getByRole('button', { name: '2D' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: '3D' })).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('vaga livre aparece como mesa/cadeira vazia (mesas livres contadas por sala)', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: /^Áreas /, exact: false })).toContainText('5 mesas livres');
+});
+
+test('monitor animado respeita prefers-reduced-motion', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  const animation = await page.locator('#cards .card .bar i').first().evaluate((el) => getComputedStyle(el).animationName);
+  expect(animation).toBe('none');
+});
+
+test('painéis flutuantes minimizam e restauram', async ({ page }) => {
+  await page.goto('/');
+  const office = page.locator('#p-office');
+  await expect(office).not.toHaveClass(/is-min/);
+  await page.getByRole('button', { name: 'Minimizar painel do escritório' }).click();
+  await expect(office).toHaveClass(/is-min/);
+  await page.getByRole('button', { name: 'Restaurar painel do escritório' }).click();
+  await expect(office).not.toHaveClass(/is-min/);
 });
