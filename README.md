@@ -19,3 +19,7 @@ Para identificar a sala de espera, selecione seu piso na planta completa; o nome
 Fora da prévia, o servidor local de status (`server/status-server.mjs`) lê o `openbot.db` diretamente, via `better-sqlite3` em modo `readonly: true`, apontado por `OPENBOT_DB_PATH` (ver `.env.example`). Não há mais chamada de rede a um bridge: isso substitui o antigo `BRIDGE_URL`/`BRIDGE_TOKEN` (ovo-bridge), que não é mais usado pelo código deste projeto — ver [ADR 0001](docs/adr/0001-derivacao-de-fase-real.md) e [ADR 0003](docs/adr/0003-mount-readonly-openbot-db.md).
 
 Sem `OPENBOT_DB_PATH` definido, o servidor local responde com `agents: []` e um campo `error`; a cena mantém os dados de exemplo.
+
+## Verificação de ponta a ponta (`npm run verify`)
+
+`npx playwright test` cobre a cena e o `status-server.mjs` com mocks/fixture. `npm run verify` (`candidate-verification.mjs`) é um smoke test complementar, não incluído na suíte: ele builda o app, serve o bundle de produção via `vite preview` num subcaminho (`/escritorio-dev/`) e confirma, com um banco SQLite de exemplo real, que o bundle buildado consulta `/api/status` no caminho relativo correto e mostra o selo "Ao vivo" com dado do banco — cobertura que os testes com mock não exercitam. Rode antes de publicar uma mudança no `status-server.mjs` ou na configuração de subcaminho.

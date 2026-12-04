@@ -1,6 +1,6 @@
 # Escritório virtual OpenBot
 
-Este documento descreve o código integrado à `main` em **290e70f**, após os PRs #19 e #23. Uma aprovação ou uma implementação na `main` não comprova que a mesma versão esteja publicada em validação ou produção. A [revisão anterior deste documento](https://github.com/helioricardo/escritorio-virtual-openbot/blob/290e70f/docs/escritorio.md) registra propostas históricas, não o estado implementado.
+Este documento descreve o código integrado à `main` em **dc000fa**, após o PR #34 (issue #20). Uma aprovação ou uma implementação na `main` não comprova que a mesma versão esteja publicada em validação ou produção. A [revisão anterior deste documento](https://github.com/helioricardo/escritorio-virtual-openbot/blob/290e70f/docs/escritorio.md) registra propostas históricas, não o estado implementado.
 
 ## Cena e navegação integradas
 
@@ -33,9 +33,10 @@ Com `?demo=1`, a cena usa uma sequência local de exemplo a cada oito segundos; 
 
 ## Em revisão ou pendente
 
-- O [PR #24](https://github.com/helioricardo/escritorio-virtual-openbot/pull/24), ligado à [issue #25](https://github.com/helioricardo/escritorio-virtual-openbot/issues/25), propõe o rótulo D · Degrau sem haste. Na base documentada acima ele ainda não está integrado; a cena usa a haste atual.
-- A [issue #22](https://github.com/helioricardo/escritorio-virtual-openbot/issues/22) trata de tornar o indicador e o resumo de atividade mais informativos; o status real atual não fornece resumo da tarefa.
-- A [issue #21](https://github.com/helioricardo/escritorio-virtual-openbot/issues/21) trata de envio real de mensagens; a [issue #26](https://github.com/helioricardo/escritorio-virtual-openbot/issues/26), de espera por outro agente. Consulte as issues para decisões, critérios e situação atual.
+- A [issue #32](https://github.com/helioricardo/escritorio-virtual-openbot/issues/32) trata de detectar "aguarda resposta de Hélio" direto do banco (extraída da #20); depende da investigação do DevOps no projeto OVO.
+- A [issue #26](https://github.com/helioricardo/escritorio-virtual-openbot/issues/26) trata de manter na própria mesa o agente que aguarda resposta de outro agente (distinto da #32).
+- A [issue #22](https://github.com/helioricardo/escritorio-virtual-openbot/issues/22) trata de tornar o indicador e o resumo de atividade mais informativos; o status real atual não fornece resumo da tarefa. Por decisão de Hélio, só é retomada depois das #20 (concluída) e #26.
+- A [issue #21](https://github.com/helioricardo/escritorio-virtual-openbot/issues/21) trata de envio real de mensagens. Consulte as issues para decisões, critérios e situação atual.
 - A revisão histórica previa, entre outros pontos, autenticação e ingestão por Worker/Durable Object, conversas nativas, painel de uso e monitoramento do feed. Não se deve inferir que esses recursos estejam implementados ou autorizados para publicação a partir daquela proposta.
 
 ## Endereços e implantação
