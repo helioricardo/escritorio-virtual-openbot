@@ -22,11 +22,11 @@ Adotar a lógica de derivação de fase do OVO, com as mesmas seis fases, ordem 
 | 5 | `idle` | o agente tem alguma linha de sessão, mesmo que velha | mesma tabela acima |
 | 6 | `stopped` | não tem linha de sessão nenhuma | mesma tabela acima |
 
-Janelas (constantes do OVO, adotadas sem alteração):
+Janelas adotadas originalmente do OVO. A decisão de 90 s para `STATUS_WINDOW_MS` foi substituída pelo [ADR 0002](0002-janela-de-status.md); as demais decisões deste ADR permanecem em vigor:
 
 | Constante | Valor | Significado |
 |---|---|---|
-| `STATUS_WINDOW_MS` | 90\_000 (90s) | "está trabalhando agora" |
+| `STATUS_WINDOW_MS` | 90\_000 (90s), histórico; substituído por 600\_000 (10min) no ADR 0002 | "está trabalhando agora" |
 | `RESTART_WINDOW_MS` | 5 × 60\_000 (5min) | marcador de reinício só importa enquanto recente |
 | `READY_WINDOW_MS` | 10 × 60\_000 (10min) | a sessão precisa ter se movido recentemente |
 | `SESSION_STALE_MS` | 30 × 60\_000 (30min) | teto de graça antes de `ready` decair para `idle` |
