@@ -12,6 +12,8 @@ A interface oferece visão geral, foco em sala ou agente, zoom, rotação de 90�
 
 Fora da demonstração, o navegador consulta `api/status` a cada cinco segundos, relativo à base do documento. O servidor local de status consulta o `ovo-bridge` usando `BRIDGE_URL` e `BRIDGE_TOKEN`, por padrão também a cada cinco segundos; o navegador não acessa o banco nem recebe o token da ponte. O Vite faz o proxy de `/api` para o servidor local, que escuta em loopback. A configuração de proxy e acesso precisa ser preservada pelo ambiente de publicação.
 
+Esse caminho via `ovo-bridge` está em transição: a infraestrutura de um mount somente leitura do `openbot.db` (via snapshot + NFS) já está implementada e verificada, conforme o [ADR 0003](adr/0003-mount-readonly-openbot-db.md). Falta internalizar a leitura no `status-server.mjs` via `OPENBOT_DB_PATH`, substituindo `BRIDGE_URL`/`BRIDGE_TOKEN`.
+
 A ponte deriva seis fases; o servidor as reduz aos estados usados na cena, segundo o [ADR 0001](adr/0001-derivacao-de-fase-real.md):
 
 | Fase da ponte | Estado na cena | Destino |
