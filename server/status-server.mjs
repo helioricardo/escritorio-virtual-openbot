@@ -59,6 +59,18 @@ export function readAgentPhases(dbPath, nowMs = Date.now(), windows = PHASE_WIND
   try {
     const scalar = (sql, ...args) => db.prepare(sql).get(...args)?.v ?? null;
     const agentRows = db.prepare('SELECT agent_id, agent_json FROM projection_agents ORDER BY sort_order').all();
+    // Uma consulta só para todos os agentes: quem tem pergunta sem veredito.
+    const pendingAgents = new Set(
+      db
+        .prepare(
+          `SELECT DISTINCT t.agent_id AS agentId FROM projection_thread_messages m
+           JOIN projection_threads t ON t.thread_id = m.thread_id
+           WHERE m.item_type = 'question_prompt'
+             AND json_extract(m.message_json, '$.questionPrompt.resolution') IS NULL`,
+        )
+        .all()
+        .map((r) => r.agentId),
+    );
     return agentRows.map((row) => {
       const aid = row.agent_id;
       const name = JSON.parse(row.agent_json).name || '';
@@ -105,15 +117,15 @@ export function readAgentPhases(dbPath, nowMs = Date.now(), windows = PHASE_WIND
           )
           .get(threadId);
       let active = false;
-      let awaitingAnswer = false;
       for (const { threadId } of runningThreads) {
-        const lastMessage = lastMessageOf(threadId);
-        if (lastMessage?.itemType === 'question_prompt') {
-          if (lastMessage.resolution == null) awaitingAnswer = true;
-        } else {
-          active = true;
-        }
+        if (lastMessageOf(threadId)?.itemType !== 'question_prompt') active = true;
       }
+      // A pergunta pendente vale enquanto a plataforma não der o veredito
+      // (resolution), mesmo depois que o turno que a fez terminou: em 04/12 a
+      // plataforma encerrou os turnos ~10 min após a pergunta, mas as
+      // perguntas seguiam abertas no app ("Responder") com resolution NULL.
+      // Exigir turno "running" tirava esses agentes da Sala do Hélio.
+      const awaitingAnswer = pendingAgents.has(aid);
       const sessionRow = db
         .prepare(
           `SELECT s.state AS state, s.updated_at AS updatedAt FROM projection_provider_sessions s
