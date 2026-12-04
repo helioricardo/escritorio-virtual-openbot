@@ -82,7 +82,7 @@ export function readAgentPhases(dbPath, nowMs = Date.now(), windows = PHASE_WIND
       // delivery), so it's validated jointly with projection_turns.status.
       // Among those running threads, one whose last message is a pending
       // question (ADR 0001, "Sinal de pergunta pendente") never counts
-      // toward `active`/working — fresh or expired, it's stuck on a human
+      // toward `active`/working — resolved or not, it's stuck on a human
       // answer, not doing work.
       const runningThreads = db
         .prepare(
@@ -91,21 +91,29 @@ export function readAgentPhases(dbPath, nowMs = Date.now(), windows = PHASE_WIND
            WHERE t.agent_id = ? AND t.active_turn_id IS NOT NULL AND tu.status = 'running'`,
         )
         .all(aid);
+      // message_json.questionPrompt.resolution is the platform's own verdict
+      // (answered/expired/cancelled, or absent while still pending) — more
+      // reliable than a fixed time window: the platform decides expiry on
+      // its own schedule (observed ~20min in one real case, not a fixed
+      // 10min), and a window alone can't tell a cancelled question (still
+      // "fresh" by timestamp) from a genuinely open one.
       const lastMessageOf = (threadId) =>
         db
-          .prepare('SELECT item_type AS itemType, created_at AS createdAt FROM projection_thread_messages WHERE thread_id = ? ORDER BY ordinal DESC LIMIT 1')
+          .prepare(
+            `SELECT item_type AS itemType, json_extract(message_json, '$.questionPrompt.resolution') AS resolution
+             FROM projection_thread_messages WHERE thread_id = ? ORDER BY ordinal DESC LIMIT 1`,
+          )
           .get(threadId);
       let active = false;
-      let awaitingAnswerAt = null;
+      let awaitingAnswer = false;
       for (const { threadId } of runningThreads) {
         const lastMessage = lastMessageOf(threadId);
         if (lastMessage?.itemType === 'question_prompt') {
-          if (!awaitingAnswerAt || lastMessage.createdAt > awaitingAnswerAt) awaitingAnswerAt = lastMessage.createdAt;
+          if (lastMessage.resolution == null) awaitingAnswer = true;
         } else {
           active = true;
         }
       }
-      const awaitingAnswer = isRecent(awaitingAnswerAt, windows.STATUS_WINDOW_MS, nowMs);
       const sessionRow = db
         .prepare(
           `SELECT s.state AS state, s.updated_at AS updatedAt FROM projection_provider_sessions s
