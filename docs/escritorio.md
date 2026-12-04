@@ -43,7 +43,9 @@ Com `?demo=1`, a cena usa uma sequência local de exemplo a cada oito segundos; 
 
 Os dois endereços são protegidos pelo Cloudflare Access. As rotas antigas pelo IP mantêm autenticação básica. O acesso ao endereço, por si só, não identifica o commit publicado; DevOps registra a versão de cada implantação autorizada.
 
-Ao preparar uma implantação, preserve o prefixo correspondente na configuração `base` do Vite: `/escritorio-dev/` para desenvolvimento e `/escritorio-dev/validacao/` para validação. As branches de infraestrutura existentes mantêm essas configurações separadas; não altere as branches de implantação apenas para trocar os links. O proxy deve continuar encaminhando a API sob o mesmo prefixo para o servidor de status. A publicação e a verificação da versão servida cabem ao DevOps após autorização.
+Ao preparar uma implantação, preserve o prefixo correspondente na configuração `base` do Vite: `/escritorio-dev/` para desenvolvimento e `/escritorio-dev/validacao/` para validação. As branches de infraestrutura existentes mantêm essas configurações separadas; não altere as branches de implantação apenas para trocar os links. O proxy deve encaminhar a API usada pelo bundle para o servidor de status. A publicação e a verificação da versão servida cabem ao DevOps após autorização.
+
+Em 4 de dezembro de 2026, segundo DevOps, o bundle de desenvolvimento ainda consulta `/api/status` na raiz do domínio; há uma rota temporária específica para ele, protegida pelos mesmos controles de acesso. A validação consulta `/escritorio-dev/validacao/api/status`. Antes de alterar ou remover a rota temporária, confira qual versão está servida e qual caminho ela consulta.
 
 ## Verificação local
 
