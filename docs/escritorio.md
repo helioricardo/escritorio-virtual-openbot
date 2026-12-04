@@ -41,7 +41,7 @@ Com `?demo=1`, a cena usa uma sequência local de exemplo a cada oito segundos; 
 - Desenvolvimento: [apps.helioricardo.cloud/escritorio-dev/](https://apps.helioricardo.cloud/escritorio-dev/).
 - Validação: [apps.helioricardo.cloud/escritorio-dev/validacao/](https://apps.helioricardo.cloud/escritorio-dev/validacao/).
 
-Os dois endereços são protegidos pelo Cloudflare Access. As rotas antigas pelo IP mantêm autenticação básica. O acesso ao endereço, por si só, não identifica o commit publicado; DevOps registra a versão de cada implantação autorizada.
+Os dois endereços são protegidos pelo Cloudflare Access. A proteção das rotas antigas pelo IP não foi confirmada: a verificação HTTPS falhou por falta de confiança no certificado. O acesso ao endereço, por si só, não identifica o commit publicado; DevOps registra a versão de cada implantação autorizada.
 
 Ao preparar uma implantação, preserve o prefixo correspondente na configuração `base` do Vite: `/escritorio-dev/` para desenvolvimento e `/escritorio-dev/validacao/` para validação. As branches de infraestrutura existentes mantêm essas configurações separadas; não altere as branches de implantação apenas para trocar os links. O proxy deve encaminhar a API usada pelo bundle para o servidor de status. A publicação e a verificação da versão servida cabem ao DevOps após autorização.
 
