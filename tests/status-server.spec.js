@@ -79,8 +79,16 @@ test.describe('readAgentPhases (leitura direta do openbot.db)', () => {
     expect(phaseOf([{ name: 'Dev', restartAt: iso(60_000) }])).toBe('restarting');
   });
 
-  test('"working": turno ativo (active_turn_id não nulo)', () => {
+  test('"working": turno ativo (active_turn_id não nulo e projection_turns.status = "running")', () => {
     expect(phaseOf([{ name: 'Dev', activeTurnId: 'turn-1' }])).toBe('working');
+  });
+
+  // ADR 0001, ressalva de implementação (DevOps): active_turn_id isolado já
+  // dessincronizou de projection_turns.status num incidente real (restart
+  // manual do OpenBot, entrega órfã). Sem essa validação cruzada, um agente
+  // seria exibido como "trabalhando" indefinidamente por um ponteiro obsoleto.
+  test('"stopped": active_turn_id aponta para um turno que não está "running" (ponteiro dessincronizado) e não há outra evidência', () => {
+    expect(phaseOf([{ name: 'Dev', activeTurnId: 'turn-1', turnStatus: 'completed' }])).toBe('stopped');
   });
 
   test('"working": sem turno ativo, mas com evidência recente de trabalho (STATUS_WINDOW_MS, 10min)', () => {

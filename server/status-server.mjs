@@ -77,7 +77,16 @@ export function readAgentPhases(dbPath, nowMs = Date.now(), windows = PHASE_WIND
         aid,
       );
       const waits = scalar('SELECT COUNT(*) AS v FROM agent_waits WHERE agent_id = ? AND woken_at IS NULL', aid) > 0;
-      const active = scalar('SELECT COUNT(*) AS v FROM projection_threads WHERE agent_id = ? AND active_turn_id IS NOT NULL', aid) > 0;
+      // ADR 0001 ressalva: active_turn_id alone can desync from the turn it
+      // points to (observed after a manual OpenBot restart, via an orphaned
+      // delivery), so it's validated jointly with projection_turns.status.
+      const active =
+        scalar(
+          `SELECT COUNT(*) AS v FROM projection_threads t
+           JOIN projection_turns tu ON tu.turn_id = t.active_turn_id
+           WHERE t.agent_id = ? AND t.active_turn_id IS NOT NULL AND tu.status = 'running'`,
+          aid,
+        ) > 0;
       const sessionRow = db
         .prepare(
           `SELECT s.state AS state, s.updated_at AS updatedAt FROM projection_provider_sessions s
