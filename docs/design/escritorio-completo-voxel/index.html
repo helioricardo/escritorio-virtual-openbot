@@ -63,7 +63,6 @@
     <button id="z-out" aria-label="Afastar" title="Afastar">−</button>
     <button id="z-in" aria-label="Aproximar" title="Aproximar">+</button>
     <button id="v-labels" aria-pressed="true" title="Mostrar rótulos">🏷 <span>Rótulos</span></button>
-    <button id="demo" class="demo-btn" title="Demonstração local de deslocamento">▶ <span>Simular mudança</span></button>
     <span class="hint" id="hint">Arrastar: mover · roda ou pinça: zoom · ⟲ ⟳: girar 90° · clique no nome da sala: aproximar</span>
   </div>
   <button class="min" data-min="p-cam" aria-expanded="true" aria-label="Minimizar câmera">–</button>
@@ -71,7 +70,9 @@
 
 <!-- Rodapé fixo com todos os agentes -->
 <footer class="dock" aria-label="Agentes">
+  <button class="dock-nav" id="dock-prev" aria-label="Agentes anteriores" title="Anteriores">‹</button>
   <div class="cards" id="cards"></div>
+  <button class="dock-nav" id="dock-next" aria-label="Próximos agentes" title="Próximos">›</button>
 </footer>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>

@@ -90,7 +90,6 @@ button:focus-visible,textarea:focus-visible{outline:3px solid var(--waiting);out
 .cam .pbody>button:hover,.seg button:hover{background:rgba(60,48,36,.07)}
 .seg{display:flex;background:rgba(60,48,36,.07);border-radius:11px;padding:2px}
 .seg button[aria-pressed=true],#v-labels[aria-pressed=true]{background:var(--ink);color:#fff8ec}
-.demo-btn{color:#8a5a22!important;background:rgba(224,138,44,.14)}
 .hint{font-size:11px;color:var(--muted);padding:0 8px;white-space:nowrap}
 .cam.is-min{padding:4px}
 
@@ -111,7 +110,13 @@ button:focus-visible,textarea:focus-visible{outline:3px solid var(--waiting);out
 
 /* Rodapé */
 .dock{position:fixed;left:0;right:0;bottom:0;height:var(--dock);z-index:6;background:var(--panel);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-top:1px solid var(--line);box-shadow:0 -6px 20px rgba(40,46,56,.12);padding:9px 12px}
-.cards{display:flex;gap:8px;overflow-x:auto;height:100%;scrollbar-width:thin}
+.dock{display:flex;align-items:stretch;gap:6px}
+.cards{flex:1;min-width:0;display:flex;gap:8px;overflow-x:auto;height:100%;scrollbar-width:thin;scroll-behavior:smooth;overscroll-behavior-x:contain}
+.dock-nav{flex:0 0 32px;min-width:32px;border-radius:10px;border:1px solid var(--line);background:var(--panel-2);color:var(--ink);font-size:22px;font-weight:800;line-height:1;cursor:pointer}
+.dock-nav:hover:not(:disabled){background:#fff}
+.dock-nav:disabled{opacity:.3;cursor:default}
+.dock.fits .dock-nav{display:none}
+@media (prefers-reduced-motion:reduce){.cards{scroll-behavior:auto}}
 .card{flex:0 0 226px;display:grid;grid-template-columns:40px 1fr;grid-template-rows:auto auto auto;gap:1px 9px;align-items:center;text-align:left;background:var(--panel-2);border:1px solid var(--line);border-radius:12px;padding:7px 9px;box-shadow:inset 0 -3px 0 rgba(60,48,36,.06)}
 .card:hover{border-color:rgba(60,48,36,.3)}
 .card[aria-current=true]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
@@ -136,7 +141,7 @@ button:focus-visible,textarea:focus-visible{outline:3px solid var(--waiting);out
   .office.is-min{right:auto}
   .office.is-min .brand small{display:none}
   .chat{left:var(--gap);right:var(--gap);width:auto;top:auto;bottom:calc(var(--dock) + 8px);height:min(50%,430px)}
-  .chat.is-min{height:auto}
+  .chat.is-min{height:auto;top:70px;bottom:auto} /* minimizada: abaixo da barra do escritório, sem cobrir a câmera */
   .cam{left:var(--gap);right:var(--gap);transform:none;bottom:calc(var(--dock) + 8px);max-width:none;justify-content:center}
   .cam .pbody{flex-wrap:wrap;justify-content:center}
   .cam.is-min{left:auto}
@@ -144,5 +149,7 @@ button:focus-visible,textarea:focus-visible{outline:3px solid var(--waiting);out
   .cam .pbody>button,.seg button{min-width:44px;min-height:44px;padding:0 8px}
   .card{flex-basis:188px;grid-template-columns:34px 1fr;padding:6px 8px}
   .card .av{width:34px;height:34px}
-  body.chat-open .cam{display:none}
+  .dock{padding:8px;gap:4px}
+  .dock-nav{flex-basis:44px;min-width:44px}
+  body.chat-open:has(#p-chat:not(.is-min)) .cam{display:none}
 }

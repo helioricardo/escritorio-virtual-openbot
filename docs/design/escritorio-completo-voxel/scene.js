@@ -619,7 +619,8 @@ function panelPad() {
   const r = (el) => (el.hidden ? null : el.getBoundingClientRect());
   const o = r(document.getElementById('p-office')), c = r(document.getElementById('p-chat')), cam = document.getElementById('p-cam').getBoundingClientRect();
   const pad = { l: 16, r: 16, t: 16, b: innerHeight - cam.top + 8 };
-  if (mobile) { if (o) pad.t = Math.max(pad.t, o.bottom + 8); if (c) pad.b = innerHeight - c.top + 8; }
+  const cMin = c && el('p-chat').classList.contains('is-min');
+  if (mobile) { if (o) pad.t = Math.max(pad.t, o.bottom + 8); if (c && cMin) pad.t = Math.max(pad.t, c.bottom + 8); else if (c) pad.b = innerHeight - c.top + 8; }
   else { if (o) pad.l = o.right + 12; if (c) pad.r = innerWidth - c.left + 12; }
   return pad;
 }
@@ -798,8 +799,15 @@ function chatHeader(a) {
   el('chat-status').innerHTML = `<i class="dot" style="--c:${STATUS[st].c}"></i>`;
   el('chat-status').append(`${STATUS[st].label}${a.status === 'idle' && !a.walk ? ' — pronto para ajudar' : a.act ? ' — ' + (a.walk ? `a caminho: ${a.walk.dest}` : a.act) : ''}`);
 }
-function openChat(a, focus) {
-  chatAgent = a; const p = el('p-chat'); p.hidden = false; p.classList.remove('is-min');
+// Clique em agente: conversa já aberta para ele fica como está; sem conversa aberta, abre minimizada;
+// aberta para outro agente, troca de agente mantendo o estado (minimizada ou não). expand: só para capturas por parâmetro.
+function setMin(id, min) { const p = el(id); if (p.classList.contains('is-min') !== min) p.querySelector('.min').click(); }
+function openChat(a, focus, expand = false) {
+  const p = el('p-chat'), wasOpen = !p.hidden;
+  if (wasOpen && chatAgent === a) { if (expand) setMin('p-chat', false); if (focus) requestAnimationFrame(() => focusAgent(a)); return; }
+  if (chatAgent !== a) el('chat-text').value = ''; // rascunho é por conversa
+  chatAgent = a; p.hidden = false;
+  if (!wasOpen) setMin('p-chat', !expand);
   document.body.classList.add('chat-open');
   chatHeader(a);
   const msgs = el('chat-msgs'); msgs.innerHTML = '';
@@ -808,7 +816,6 @@ function openChat(a, focus) {
   if (a.status === 'waiting') add(false, 'Exemplo de pedido: preciso da sua resposta para continuar. Os botões de decisão entram com o envio real.');
   add(true, 'Exemplo de mensagem sua.');
   el('chat-text').placeholder = `Escreva para ${a.name}…`;
-  el('p-chat').querySelector('.min').setAttribute('aria-expanded', 'true');
   renderUI();
   if (focus) requestAnimationFrame(() => focusAgent(a));
 }
@@ -829,7 +836,31 @@ el('rot-r').onclick = () => rotate(-Math.PI / 2);
 el('z-in').onclick = () => tween(controls.target.clone(), camera.position.clone(), Math.min(controls.maxZoom, camera.zoom * 1.3), 250);
 el('z-out').onclick = () => tween(controls.target.clone(), camera.position.clone(), Math.max(controls.minZoom, camera.zoom / 1.3), 250);
 el('v-labels').onclick = (e) => { const on = labels.classList.toggle('off'); e.currentTarget.setAttribute('aria-pressed', String(!on)); };
-el('demo').onclick = demoStep;
+// Demonstração só por parâmetro (?demo=1): não aparece na interface. Um passo a cada 8 s; tecla D adianta um passo.
+if (Q.get('demo') === '1') {
+  setInterval(demoStep, 8000);
+  addEventListener('keydown', (e) => { if ((e.key === 'd' || e.key === 'D') && !e.target.closest('textarea,input')) demoStep(); });
+}
+// Rodapé: roda do mouse rola na horizontal; setas ‹ › avançam uma página; somem quando todos os cartões cabem.
+{
+  const cards = el('cards'), dock = cards.parentElement, prev = el('dock-prev'), next = el('dock-next');
+  const sync = () => {
+    const max = cards.scrollWidth - cards.clientWidth;
+    dock.classList.toggle('fits', max <= 1);
+    prev.disabled = cards.scrollLeft <= 1; next.disabled = cards.scrollLeft >= max - 1;
+  };
+  const page = (dir) => cards.scrollBy({ left: dir * Math.max(200, cards.clientWidth * 0.85) });
+  prev.onclick = () => page(-1); next.onclick = () => page(1);
+  cards.addEventListener('wheel', (e) => {
+    if (cards.scrollWidth <= cards.clientWidth) return;
+    const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+    e.preventDefault(); cards.scrollBy({ left: d * (e.deltaMode === 1 ? 40 : 1), behavior: 'instant' });
+  }, { passive: false });
+  cards.addEventListener('scroll', sync, { passive: true });
+  addEventListener('resize', sync);
+  new MutationObserver(sync).observe(cards, { childList: true });
+  requestAnimationFrame(sync);
+}
 let toastT;
 function toast(t) { const x = el('toast'); x.textContent = t; x.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => x.classList.remove('show'), 2600); }
 
@@ -858,7 +889,7 @@ if (mobile || Q.get('min') === 'office') minimize('p-office');
 if (Q.get('min') === 'all') { minimize('p-office'); minimize('p-cam'); }
 overview(0);
 if (Q.get('focus')) focusRoom(Q.get('focus'), 0);
-if (Q.get('chat')) { openChat(byId[Q.get('chat')], false); if (Q.get('chatmin')) minimize('p-chat'); focusAgent(byId[Q.get('chat')]); if (tw) { stepTween(tw.t0 + tw.ms); } }
+if (Q.get('chat')) { openChat(byId[Q.get('chat')], false, true); if (Q.get('chatmin')) minimize('p-chat'); focusAgent(byId[Q.get('chat')]); if (tw) { stepTween(tw.t0 + tw.ms); } }
 if (Q.get('walk')) { const [id, st] = Q.get('walk').split(':'); const a = byId[id]; moveTo(a, st, st === 'working' ? a.work || a.act : 'Aguardando sua aprovação'); const t = +(Q.get('t') || 2.5); for (let i = 0; i < t * 30; i++) a.walk && stepWalk(a, 1 / 30); }
 window.__office = { renderer, scene, camera, AGENTS, moveTo, focusRoom, overview, openChat, rotate, setMode: (m) => { mode = m; applyMode(); overview(0); } };
 

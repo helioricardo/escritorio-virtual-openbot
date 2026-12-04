@@ -48,7 +48,7 @@ Salas de cima com divisórias de vidro até o teto; salas da frente com mureta b
 - **Rótulo**: nome em pílula clara + atividade em etiqueta da cor do status. Quando dois rótulos colidem, o de trás sobe ou vai para o lado e fica ligado à cabeça por uma haste. Com o zoom afastado (celular, visão geral), só “Precisa de você” e “A caminho” mantêm a atividade; as outras voltam ao aproximar.
 - **Painel do escritório**: marca, aviso “Prévia · dados de exemplo”, relógio, 3 contadores (trabalhando / precisam de você / sem tarefa — clicáveis como filtro), filtros por status, lista de salas pela localização atual (“2 agora · 5 mesas livres”), agentes fora da mesa mostram “mesa em <sala>”.
 - **Conversa**: avatar, nome, função, status com atividade, aviso de mockup, histórico rotulado “exemplo”, campo de mensagem, botão Enviar desabilitado com “Envio real fica para um lote futuro”. Não modal; Esc ou × fecha. Abrir enquadra o agente na área livre da cena.
-- **Câmera**: Visão geral, 3D/2D, ⟲ ⟳, − +, Rótulos, Simular mudança (demonstração local que leva um agente por vez entre mesa, Sala do Hélio e Lounge pelos corredores), dica de gestos.
+- **Câmera**: Visão geral, 3D/2D, ⟲ ⟳, − +, Rótulos, dica de gestos. (r3: a demonstração de deslocamento saiu da interface; ver `?demo=1` na Revisão 3.)
 - **Rodapé**: cartões roláveis na horizontal; o agente em conversa fica destacado.
 
 ## Direção visual
@@ -76,7 +76,7 @@ Salas de cima com divisórias de vidro até o teto; salas da frente com mureta b
 1. Abrir a visão geral 3D: conferir posição das 6 salas e dos corredores.
 2. Clicar em ⟲ ⟳ e arrastar para girar; usar a roda e o botão direito; alternar 2D/3D.
 3. Clicar no QA (Sala do Hélio) e num agente de mesa; ver a conversa e o aviso de mockup.
-4. Clicar em “Simular mudança” algumas vezes: ver o agente levantar, o monitor apagar, a caminhada pelo corredor e a chegada à Sala do Hélio ou ao Lounge.
+4. Abrir com `?demo=1` (e usar a tecla D): ver o agente levantar, o monitor apagar, a caminhada pelo corredor e a chegada à Sala do Hélio ou ao Lounge.
 5. Usar os contadores e filtros; minimizar e restaurar os três painéis.
 6. Repetir no celular.
 
@@ -94,3 +94,34 @@ Só estes 5 itens mudaram; o resto é a r1 aprovada (cópia em `r1-aprovada/`, c
 Capturas r2 (`capturas-r2/`): `desktop-3d-isometrica-visao-geral.png`, `desktop-3d-clique-rotulo-sala-helio-mesa-quadro.png` (resultado de um clique real no letreiro), `desktop-3d-isometrica-girada-90.png`, `desktop-2d-planta.png`, `celular-3d-isometrica-visao-geral.png`, `celular-3d-foco-sala-helio.png`.
 
 Roteiro r2: (a) arrastar com o botão esquerdo deve mover, sem girar; (b) ⟲ ⟳ giram 90° sem mudar a inclinação; (c) clicar em "SALA DO HÉLIO" no piso deve aproximar a sala; (d) conferir a mesa, a cadeira, o laptop e o quadro único; (e) alternar 2D/3D.
+
+
+## Revisão 3 (3 ajustes de Hélio sobre a r2 aprovada)
+
+Só estes itens mudaram. A cópia da r2 está em `r2-aprovada/` e as capturas da r3 em `capturas-r3/`.
+
+1. **Clique em agente e janela de conversa.** Vale para o boneco, o rótulo, a lista do painel e o cartão do rodapé.
+   - Se a conversa com esse agente já está aberta, nada muda: o estado minimizado ou aberto, o histórico e o rascunho ficam como estão. A câmera só centraliza o agente.
+   - Se nenhuma conversa está aberta, ela abre **minimizada**, só com o cabeçalho: avatar, nome, status e os botões + e ×.
+   - Se está aberta a conversa de outro agente, a janela troca para o novo agente e mantém o estado (minimizada ou aberta). O rascunho é limpo, porque é de outra conversa.
+   - No celular, a conversa minimizada fica logo abaixo da barra do escritório (topo 70 px). A barra da câmera continua visível; ela só some com a conversa aberta.
+2. **Rodapé rolável.**
+   - A roda do mouse sobre os cartões rola na horizontal.
+   - As setas ‹ › avançam cerca de 85% da largura visível. Ficam desativadas no início e no fim e somem quando todos os cartões cabem.
+   - O tamanho das setas é 32 px no desktop e 44 px no celular. O toque e a barra de rolagem continuam funcionando.
+   - O rodapé suporta qualquer quantidade de agentes.
+3. **Sem botão "Simular mudança".** A demonstração só existe por parâmetro na URL:
+   - `?demo=1` faz um agente por vez caminhar entre a mesa, a Sala do Hélio e o Lounge, a cada 8 s, com aviso no topo.
+   - Com `?demo=1`, a tecla **D** adianta um passo; ela é ignorada enquanto se digita no campo da conversa.
+   - Sem o parâmetro, nada se move sozinho.
+   - Exemplo: `http://127.0.0.1:8791/?demo=1`. Combina com os demais parâmetros, como `&min=office`.
+   - Isso vale só para a prévia: a versão real, com dados do ovo-bridge, não tem simulação.
+
+Outros parâmetros de captura, que já existiam: `view=2d`, `min=office|all`, `focus=<sala>`, `chat=<id>` (abre a conversa expandida, para captura), `chatmin=1`, `walk=<id>:<status>&t=<s>`, `freeze=1`.
+
+Roteiro r3:
+- (a) Clicar num agente sem conversa aberta: a janela deve abrir minimizada.
+- (b) Expandir a janela, digitar e clicar de novo no mesmo agente: nada deve mudar.
+- (c) Clicar em outro agente: a janela troca de agente e mantém o estado.
+- (d) No rodapé, rolar com a roda e usar ‹ ›.
+- (e) Sem `?demo=1` não aparece botão de simulação e nada se move; com `?demo=1`, testar a tecla D.
