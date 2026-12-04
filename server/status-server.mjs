@@ -1,14 +1,15 @@
 import { createServer } from 'node:http';
 import { pathToFileURL } from 'node:url';
+import Database from 'better-sqlite3';
 
 // Names as they appear in the office scene (src/main.js `agents`), matched
-// against each agent's `name` in ovo-bridge's /api/agents response.
+// against each agent's derived `name` from `projection_agents.agent_json`.
 export const OFFICE_NAMES = ['Bot', 'Tech', 'Design', 'Dev', 'QA', 'DevOps', 'Financeiro', 'WhatsApp Orchestrator', 'Domus', 'Curador Digital'];
 
-// ovo-bridge's `phase` enum (blocked > restarting > working > ready > idle >
-// stopped, mutually exclusive) collapsed into the three states the office
-// scene understands: working keeps the person at their station; everything
-// else sends them to the lounge.
+// Six-phase enum (blocked > restarting > working > ready > idle > stopped,
+// mutually exclusive, evaluated top to bottom) collapsed into the three
+// states the office scene understands: working keeps the person at their
+// station; everything else sends them to the waiting room or the lounge.
 const PHASE_TO_STATUS = {
   working: 'working',
   blocked: 'queued',
@@ -18,37 +19,105 @@ const PHASE_TO_STATUS = {
   stopped: 'unknown',
 };
 
-// Pure mapping function, independent of the HTTP server/fetch, so it can be
-// tested against a canned ovo-bridge response without any network call.
+// Time windows from ADR 0001, with STATUS_WINDOW_MS updated by ADR 0002.
+export const PHASE_WINDOWS = {
+  STATUS_WINDOW_MS: 600_000,
+  RESTART_WINDOW_MS: 5 * 60_000,
+  READY_WINDOW_MS: 10 * 60_000,
+  SESSION_STALE_MS: 30 * 60_000,
+};
+
+function isRecent(isoValue, windowMs, nowMs) {
+  const t = Date.parse(isoValue);
+  return Number.isFinite(t) && nowMs - t >= 0 && nowMs - t <= windowMs;
+}
+
+// Pure phase derivation, independent of SQLite, so it can be tested directly
+// against constructed signals. Mirrors ovo-bridge's `bridge.py` (which in
+// turn ported OVO's `derivePhase()`), one condition per phase, evaluated in
+// order; the first match wins.
+export function derivePhase(signals, nowMs = Date.now(), windows = PHASE_WINDOWS) {
+  const { waits, restartAt, active, usageAt, lastActivityAt, deliveryAt, session } = signals;
+  const recentWork = [usageAt, lastActivityAt, deliveryAt].some((v) => isRecent(v, windows.STATUS_WINDOW_MS, nowMs));
+  const warm = [usageAt, lastActivityAt, deliveryAt].some((v) => isRecent(v, windows.SESSION_STALE_MS, nowMs));
+  if (waits) return 'blocked';
+  if (isRecent(restartAt, windows.RESTART_WINDOW_MS, nowMs)) return 'restarting';
+  if (active || recentWork) return 'working';
+  if (session && session.state === 'active' && (isRecent(session.updatedAt, windows.READY_WINDOW_MS, nowMs) || warm)) return 'ready';
+  if (session) return 'idle';
+  return 'stopped';
+}
+
+// Reads the signals derivePhase() needs straight from the openbot.db (or a
+// read-only snapshot of it) — same tables/columns as ovo-bridge's
+// `bridge.py`, minus the fields (activity, unreadCount) this app's contract
+// never consumed. Opens and closes the connection per call: cheap at the
+// 5s poll interval used here, and avoids holding a handle open on a file
+// that may be replaced by the snapshot writer between polls.
+export function readAgentPhases(dbPath, nowMs = Date.now(), windows = PHASE_WINDOWS) {
+  const db = new Database(dbPath, { readonly: true, fileMustExist: true });
+  try {
+    const scalar = (sql, ...args) => db.prepare(sql).get(...args)?.v ?? null;
+    const agentRows = db.prepare('SELECT agent_id, agent_json FROM projection_agents ORDER BY sort_order').all();
+    return agentRows.map((row) => {
+      const aid = row.agent_id;
+      const name = JSON.parse(row.agent_json).name || '';
+      const usageAt = scalar('SELECT MAX(occurred_at) AS v FROM agent_usage_activity WHERE agent_id = ?', aid);
+      const lastActivityAt = scalar(
+        `SELECT MAX(a.created_at) AS v FROM projection_thread_activities a
+         JOIN projection_threads t ON t.thread_id = a.thread_id
+         WHERE t.agent_id = ? AND a.activity_type IN ('turn.completed', 'delivery.completed')`,
+        aid,
+      );
+      const deliveryAt = scalar("SELECT MAX(created_at) AS v FROM projection_deliveries WHERE recipient_agent_id = ? AND status = 'completed'", aid);
+      const restartAt = scalar(
+        `SELECT MAX(a.created_at) AS v FROM projection_thread_activities a
+         JOIN projection_threads t ON t.thread_id = a.thread_id
+         WHERE t.agent_id = ? AND a.activity_type LIKE '%restart%'`,
+        aid,
+      );
+      const waits = scalar('SELECT COUNT(*) AS v FROM agent_waits WHERE agent_id = ? AND woken_at IS NULL', aid) > 0;
+      const active = scalar('SELECT COUNT(*) AS v FROM projection_threads WHERE agent_id = ? AND active_turn_id IS NOT NULL', aid) > 0;
+      const sessionRow = db
+        .prepare(
+          `SELECT s.state AS state, s.updated_at AS updatedAt FROM projection_provider_sessions s
+           JOIN projection_threads t ON t.thread_id = s.thread_id
+           WHERE t.agent_id = ? ORDER BY s.last_event_sequence DESC LIMIT 1`,
+        )
+        .get(aid);
+      const phase = derivePhase({ waits, restartAt, active, usageAt, lastActivityAt, deliveryAt, session: sessionRow }, nowMs, windows);
+      return { name, phase };
+    });
+  } finally {
+    db.close();
+  }
+}
+
+// Pure mapping function, independent of the data source, so it can be
+// tested against a canned phase list without any database or network call.
 export function computeStatuses(bridgeAgents, officeNames = OFFICE_NAMES) {
   const phaseByName = new Map(bridgeAgents.map((a) => [a.name, a.phase]));
   return officeNames.map((name) => ({ name, status: PHASE_TO_STATUS[phaseByName.get(name)] || 'unknown' }));
 }
 
-async function fetchBridgeAgents(url, token) {
-  const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
-  if (!res.ok) throw new Error(`ovo-bridge respondeu ${res.status}`);
-  return res.json();
-}
-
-async function refresh(url, token) {
+function refresh(dbPath) {
   try {
-    const bridgeAgents = await fetchBridgeAgents(url, token);
-    return { type: 'agent.status', at: new Date().toISOString(), agents: computeStatuses(bridgeAgents) };
+    if (!dbPath) throw new Error('OPENBOT_DB_PATH não definido');
+    const agents = readAgentPhases(dbPath);
+    return { type: 'agent.status', at: new Date().toISOString(), agents: computeStatuses(agents) };
   } catch (err) {
     return { type: 'agent.status', at: new Date().toISOString(), agents: [], error: String(err?.message || err) };
   }
 }
 
 function startServer() {
-  const url = process.env.BRIDGE_URL;
-  const token = process.env.BRIDGE_TOKEN;
+  const dbPath = process.env.OPENBOT_DB_PATH;
   const port = Number(process.env.STATUS_PORT || 8787);
   const pollMs = Number(process.env.STATUS_POLL_MS || 5000);
 
   let cache = { type: 'agent.status', at: new Date().toISOString(), agents: [] };
-  const poll = async () => {
-    cache = await refresh(url, token);
+  const poll = () => {
+    cache = refresh(dbPath);
   };
   poll();
   const timer = setInterval(poll, pollMs);
