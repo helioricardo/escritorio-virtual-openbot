@@ -59,7 +59,7 @@ const fill = new THREE.DirectionalLight('#cfe0ff', 0.5); fill.position.set(-14, 
 // ---------- planta (unidades de cena; x = leste, z = sul) ----------
 const X0 = -17, X1 = 17, Z0 = -11, Z1 = 6.5, CORR = -3.5;
 const ROOMS = {
-  helio:  { name: 'Sala do Hélio', x: [-17, -6],  z: [-11, -4.5], c: '#e08a2c', door: -11.5, aisle: -5.3, note: '7 lugares de espera' },
+  helio:  { name: 'Sala do Hélio', x: [-17, -6],  z: [-11, -4.5], c: '#e08a2c', door: -11.5, aisle: -5.3, note: 'mesa do Hélio · 5 lugares de espera' },
   bot:    { name: 'Sala do Bot',   x: [-6, 1],    z: [-11, -4.5], c: '#7b5ea7', door: -2.5,  aisle: -5.3, note: '1 mesa' },
   lounge: { name: 'Lounge',        x: [1, 17],    z: [-11, -4.5], c: '#b8453a', door: 6,     aisle: -5.3, note: '12 lugares' },
   tech:   { name: 'Tech Team',     x: [-17, -6.5], z: [-2.5, 6.5], c: '#1f9e94', door: -9,    aisle: -1.6, note: '5 mesas' },
@@ -117,13 +117,16 @@ function decal(text, x, z, w = 3.6, color = 'rgba(38,42,49,.5)') {
   });
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: tex, transparent: true, depthWrite: false, roughness: 0.9 }));
   m.rotation.x = -Math.PI / 2; m.position.set(x, 0.075, z); m.receiveShadow = true; scene.add(m);
+  return m;
 }
-decal('SALA DO HÉLIO', -11.5, -5.0, 4.2);
-decal('SALA DO BOT', -2.5, -5.0, 3.6);
-decal('LOUNGE', 9.5, -5.15, 3.2);
-decal('TECH TEAM', -11.8, 5.9, 3.8);
-decal('ÁREAS', -0.75, 5.9, 2.8);
-decal('COWORKING', 11, 5.9, 3.8);
+// Letreiros de sala clicáveis: o clique enquadra a sala. A área de toque é maior que o texto (mín. 44 px no celular).
+const roomLabels = [];
+[['helio', 'SALA DO HÉLIO', -11.5, -5.0, 4.2], ['bot', 'SALA DO BOT', -2.5, -5.0, 3.6], ['lounge', 'LOUNGE', 9.5, -5.15, 3.2],
+ ['tech', 'TECH TEAM', -11.8, 5.9, 3.8], ['areas', 'ÁREAS', -0.75, 5.9, 2.8], ['cowork', 'COWORKING', 11, 5.9, 3.8]].forEach(([room, t, x, z, w]) => {
+  decal(t, x, z, w);
+  const hitBox = new THREE.Mesh(new THREE.PlaneGeometry(w, 1.1), new THREE.MeshBasicMaterial({ visible: false }));
+  hitBox.rotation.x = -Math.PI / 2; hitBox.position.set(x, 0.08, z); hitBox.userData.room = room; scene.add(hitBox); roomLabels.push(hitBox);
+});
 
 // ---------- paredes externas (somem quando ficam entre a câmera e as salas) ----------
 const walls = { N: new THREE.Group(), S: new THREE.Group(), E: new THREE.Group(), W: new THREE.Group() };
@@ -303,12 +306,35 @@ function poster(g, x, y, z, r, lines, bg = '#c8372d') {
 
 // ---------- 1) Sala do Hélio (sala de espera): sofá em L, poltronas, mesa de centro ----------
 for (let x = -16.7; x <= -6.4; x += 0.2) B(walls.N, [0.12, 2.45, 0.06], [x, 1.3, Z0 + 0.04], '#9a6b43');
-poster(walls.N, -13.2, 1.95, Z0 + 0.1, 0, ['PENSE COM CALMA,', 'CRIE COM PROPÓSITO']);
-poster(walls.W, X0 + 0.1, 1.85, -7.4, Math.PI / 2, ['FAÇA', 'AGORA']);
+// Quadro único (savana com o Kilimanjaro) na parede oeste, atrás da mesa do Hélio.
+{
+  const q = group(walls.W, X0 + 0.02, -7.7, Math.PI / 2); q.position.y = 1.75;
+  B(q, [2.6, 1.78, 0.06], [0, 0, 0.03], '#6b4a32');
+  B(q, [2.48, 1.66, 0.02], [0, 0, 0.065], '#efe6d2', false);
+  const tex = new THREE.TextureLoader().load('./assets/quadro-savana.png'); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  const art = new THREE.Mesh(new THREE.PlaneGeometry(2.28, 1.52), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.75 }));
+  art.position.z = 0.078; q.add(art);
+}
 rug(-11.6, -7.9, 6.2, 3.8, '#ecebe6', '#d6d4cd');
+// Posto de trabalho do Hélio (no lugar do sofá de 2 lugares): mesa, cadeira e laptop. Ele senta de costas para o quadro, olhando a sala.
+{
+  const hd = group(scene, -15.45, -7.7, -Math.PI / 2);
+  B(hd, [1.7, 0.06, 0.8], [0, 0.75, 0], '#6b4a32');
+  for (const sx of [-1, 1]) { B(hd, [0.06, 0.72, 0.7], [sx * 0.8, 0.36, 0], '#4a3424'); }
+  B(hd, [1.5, 0.42, 0.03], [0, 0.5, -0.3], '#5a3e2b');
+  // laptop aberto, tela virada para a cadeira (sem conteúdo: só um brilho neutro)
+  B(hd, [0.5, 0.02, 0.34], [0, 0.79, 0.08], '#b9bfc6');
+  B(hd, [0.44, 0.006, 0.2], [0, 0.802, 0.06], '#8d949b', false);
+  const lid = new THREE.Group(); lid.position.set(0, 0.8, -0.09); lid.rotation.x = -0.28; hd.add(lid);
+  B(lid, [0.5, 0.32, 0.02], [0, 0.16, 0], '#b9bfc6');
+  const ls = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.27), new THREE.MeshBasicMaterial({ color: '#2b4a5c' })); ls.position.set(0, 0.165, 0.011); lid.add(ls);
+  cyl(hd, 0.045, 0.1, [-0.55, 0.83, 0.12], '#e9e4da', 12);
+  { const p = B(hd, [0.22, 0.012, 0.3], [0.5, 0.786, 0.05], '#f4f1ea', false); p.rotation.y = -0.2; }
+  B(hd, [0.12, 0.12, 0.12], [0.68, 0.84, -0.22], '#e8e3d9'); B(hd, [0.16, 0.16, 0.16], [0.68, 0.98, -0.22], '#5fa35a');
+  chair(hd, 0, 0.62, 0, '#2e2a27');
+}
 const waitSeats = [
   ...sofa('helio', -11.7, -10.15, Math.PI, 3, '#3b3e44', '#2e3136', '#6d7a8a', (e) => [[-9.4, e.z]]),
-  ...sofa('helio', -15.4, -7.7, -Math.PI / 2, 2, '#3b3e44', '#2e3136', '#c8372d'),
   ...sofa('helio', -8.3, -8.75, Math.PI / 2, 1, '#43474e', '#33363c'),
   ...sofa('helio', -8.3, -7.15, Math.PI / 2, 1, '#43474e', '#33363c'),
 ];
@@ -573,20 +599,18 @@ controls.enableDamping = true; controls.dampingFactor = 0.12;
 controls.minZoom = 0.12; controls.maxZoom = 7; controls.screenSpacePanning = false;
 controls.listenToKeyEvents(window); controls.keyPanSpeed = 24;
 const FH = 10; let mode = Q.get('view') === '2d' ? '2d' : '3d';
-const DIR3 = new THREE.Vector3(1, 1.05, 1.15).normalize();
+// Isométrica verdadeira: câmera ortográfica (sem perspectiva), 45° de azimute e ~35,26° de elevação, fixos.
+const DIR3 = new THREE.Vector3(1, 1, 1).normalize();
 function applyMode() {
-  if (mode === '3d') {
-    controls.minPolarAngle = 0.3; controls.maxPolarAngle = 1.22;
-    controls.mouseButtons.LEFT = THREE.MOUSE.ROTATE; controls.touches.ONE = THREE.TOUCH.ROTATE;
-  } else {
-    controls.minPolarAngle = 0; controls.maxPolarAngle = 0.0001;
-    controls.mouseButtons.LEFT = THREE.MOUSE.PAN; controls.touches.ONE = THREE.TOUCH.PAN;
-  }
+  // Sem rotação por mouse/toque: botão esquerdo e 1 dedo movem (pan); o giro fica só nos botões ⟲ ⟳ (90°, mantém o ângulo isométrico).
+  controls.enableRotate = false;
+  controls.mouseButtons.LEFT = THREE.MOUSE.PAN; controls.mouseButtons.RIGHT = THREE.MOUSE.PAN;
+  controls.touches.ONE = THREE.TOUCH.PAN; controls.touches.TWO = THREE.TOUCH.DOLLY_PAN;
   document.getElementById('v-3d').setAttribute('aria-pressed', String(mode === '3d'));
   document.getElementById('v-2d').setAttribute('aria-pressed', String(mode === '2d'));
-  document.getElementById('hint').textContent = mode === '3d' ? 'Arrastar: girar · botão direito ou 2 dedos: mover · roda: zoom' : 'Arrastar: mover · roda ou pinça: zoom · ⟲ ⟳ giram a planta';
+  document.getElementById('hint').textContent = 'Arrastar: mover · roda ou pinça: zoom · ⟲ ⟳: girar 90° · clique no nome da sala: aproximar';
 }
-let azimuth = mobile ? Math.PI / 4 : 0; // giro extra (botões); em retrato a planta gira 45° para o lado comprido ficar na vertical
+let azimuth = 0; // giro extra pelos botões, em passos de 90°
 function dirFor() {
   if (mode === '2d') { const d = new THREE.Vector3(Math.sin(azimuth) * 0.001, 1, Math.cos(azimuth) * 0.001); return d.normalize(); }
   return DIR3.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), azimuth);
@@ -632,8 +656,8 @@ function stepTween(now) {
   camera.zoom = tw.a.z + (tw.b.z - tw.a.z) * e; camera.updateProjectionMatrix();
   if (k >= 1) tw = null;
 }
-const overview = (ms) => frame(X0, X1, Z0, Z1, { ms, h: 0.6 });
-function focusRoom(id, ms) { const r = ROOMS[id]; frame(r.x[0], r.x[1], r.z[0], r.z[1], { ms }); }
+const overview = (ms) => frame(X0, X1, Z0, Z1, { ms, h: mode === '3d' ? 3.6 : 0.6 }); // em 3D reserva altura para os rótulos da fileira do fundo
+function focusRoom(id, ms) { const r = ROOMS[id]; frame(r.x[0], r.x[1], r.z[0], r.z[1], { ms, h: mode === '3d' ? 2.7 : 0.4 }); } // altura da parede, para o quadro e as paredes caberem
 function focusAgent(a) {
   const p = (a.walk ? a.stand.g : a.sit.g).position;
   frame(p.x - 3.4, p.x + 3.4, p.z - 2.6, p.z + 2.6, { maxZoom: 2.6 });
@@ -800,8 +824,8 @@ function minimize(id) { const p = el(id); if (!p.classList.contains('is-min')) p
 el('v-home').onclick = () => overview(650);
 el('v-3d').onclick = () => { if (mode !== '3d') { mode = '3d'; applyMode(); overview(650); } };
 el('v-2d').onclick = () => { if (mode !== '2d') { mode = '2d'; applyMode(); overview(650); } };
-el('rot-l').onclick = () => rotate(Math.PI / 4);
-el('rot-r').onclick = () => rotate(-Math.PI / 4);
+el('rot-l').onclick = () => rotate(Math.PI / 2);
+el('rot-r').onclick = () => rotate(-Math.PI / 2);
 el('z-in').onclick = () => tween(controls.target.clone(), camera.position.clone(), Math.min(controls.maxZoom, camera.zoom * 1.3), 250);
 el('z-out').onclick = () => tween(controls.target.clone(), camera.position.clone(), Math.max(controls.minZoom, camera.zoom / 1.3), 250);
 el('v-labels').onclick = (e) => { const on = labels.classList.toggle('off'); e.currentTarget.setAttribute('aria-pressed', String(!on)); };
@@ -813,9 +837,10 @@ function toast(t) { const x = el('toast'); x.textContent = t; x.classList.add('s
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(); let down = null;
 function hit(e) { ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera); const shown = (o) => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
   const h = ray.intersectObjects(clickables, false).find((i) => shown(i.object)); return h && h.object.userData.agent; }
+function hitRoom() { const h = ray.intersectObjects(roomLabels, false)[0]; return h && h.object.userData.room; }
 renderer.domElement.addEventListener('pointerdown', (e) => (down = [e.clientX, e.clientY]));
-renderer.domElement.addEventListener('pointerup', (e) => { if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 6) { const a = hit(e); if (a) openChat(a, true); } down = null; });
-renderer.domElement.addEventListener('pointermove', (e) => { if (!down) renderer.domElement.style.cursor = hit(e) ? 'pointer' : ''; });
+renderer.domElement.addEventListener('pointerup', (e) => { if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 6) { const a = hit(e); if (a) openChat(a, true); else { const r = hitRoom(); if (r) focusRoom(r, 650); } } down = null; });
+renderer.domElement.addEventListener('pointermove', (e) => { if (!down) renderer.domElement.style.cursor = hit(e) || hitRoom() ? 'pointer' : ''; });
 
 const clock = () => (el('clock').textContent = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }));
 clock(); setInterval(clock, 10000);

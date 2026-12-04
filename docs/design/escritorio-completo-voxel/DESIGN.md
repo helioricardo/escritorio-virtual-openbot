@@ -10,7 +10,7 @@ Prévia navegável do escritório **inteiro**, no padrão de qualidade da amostr
 
 | Pedido | Situação | Evidência |
 |---|---|---|
-| Sala do Hélio com sofá e poltronas, onde aguardam os agentes que precisam dele (layout da referência) | ✓ Sofá de 3 lugares + sofá de 2 em L, 2 poltronas, mesa de centro, tapete, ripado de madeira, 2 quadros vermelhos, luminária. 7 lugares de espera | `capturas/desktop-3d-conversa-qa-sala-helio.png` |
+| Sala do Hélio com sofá e poltronas, onde aguardam os agentes que precisam dele (layout da referência) | ✓ (r2) Mesa de trabalho do Hélio com cadeira e laptop no lugar do sofá de almofada vermelha; sofá de 3 lugares, 2 poltronas, mesa de centro, tapete, ripado de madeira, luminária; quadro único da savana (assets/quadro-savana.png) na parede atrás da mesa. 5 lugares de espera | `capturas-r2/desktop-3d-clique-rotulo-sala-helio-mesa-quadro.png` |
 | Sala do Bot ao lado da do Hélio | ✓ Mesa executiva com monitor, estante, 2 cadeiras de visita, tapete roxo, quadro, divisória de vidro | `desktop-3d-visao-geral.png` |
 | Em frente: Tech Team (5 mesas: Tech, Design, Dev, QA, DevOps) | ✓ Bloco de 4 mesas + mesa do Tech, mesa redonda de reunião, estante, quadro branco | `desktop-3d-visao-geral.png`, `desktop-2d-planta.png` |
 | Áreas: Financeiro + espaço para mais 5 | ✓ 6 mesas; 5 vazias | idem |
@@ -21,7 +21,7 @@ Prévia navegável do escritório **inteiro**, no padrão de qualidade da amostr
 | Monitor com animação genérica ao trabalhar; apaga quando o agente sai | ✓ Barras abstratas animadas (nada de dado real ou inventado). Ao levantar, o monitor apaga e a cadeira fica afastada e girada | `desktop-3d-caminhada-corredor.png` (mesa do Dev) |
 | Nome sempre acima da cabeça; atividade acima da cabeça | ✓ Rótulo de nome sempre visível; atividade numa etiqueta colorida acima do nome. Ver exceção de zoom abaixo | todas |
 | Clique no avatar abre a conversa (mockup) | ✓ Clique no boneco 3D, no rótulo, na lista ou no cartão do rodapé. Envio desabilitado | `desktop-3d-conversa-qa-sala-helio.png`, `celular-conversa-financeiro.png` |
-| Câmera: girar, zoom, pan; 2D (de cima) e 3D (isométrica) | ✓ Órbita livre por arraste, botões ⟲ ⟳ (45°), roda/pinça, botão direito/2 dedos/setas para mover. Paredes do lado da câmera somem para não cobrir as salas | `desktop-3d-girado-45.png`, `desktop-2d-planta.png` |
+| Câmera: girar, zoom, pan; 2D (de cima) e 3D (isométrica) | ✓ (r2) Câmera ortográfica em isometria verdadeira fixa (45° de azimute, ~35,26° de elevação), sem órbita livre. Botão esquerdo/1 dedo/direito/setas movem (pan); roda/pinça dão zoom; ⟲ ⟳ giram 90° mantendo a isometria. Clique no nome da sala no piso enquadra a sala. Paredes do lado da câmera somem | `capturas-r2/desktop-3d-isometrica-*.png`, `capturas-r2/desktop-2d-planta.png` |
 | Rodapé com todos os agentes, nome e status | ✓ Cartão por agente: avatar, nome, status, atividade, função e local | todas |
 | Cena em tela cheia, sem cabeçalho de site | ✓ | todas |
 | Painéis flutuantes (contadores, chat, lista/filtros) minimizáveis | ✓ Painel do escritório, conversa e câmera minimizam para um botão “+” e restauram | `desktop-paineis-minimizados-lounge.png` |
@@ -79,3 +79,18 @@ Salas de cima com divisórias de vidro até o teto; salas da frente com mureta b
 4. Clicar em “Simular mudança” algumas vezes: ver o agente levantar, o monitor apagar, a caminhada pelo corredor e a chegada à Sala do Hélio ou ao Lounge.
 5. Usar os contadores e filtros; minimizar e restaurar os três painéis.
 6. Repetir no celular.
+
+
+## Revisão 2 (ajustes pedidos por Hélio após aprovar a r1)
+
+Só estes 5 itens mudaram; o resto é a r1 aprovada (cópia em `r1-aprovada/`, capturas antigas em `capturas/`).
+
+1. **Clique no nome da sala → zoom nela.** Cada letreiro do piso tem área de clique de 1,1 unidade de profundidade (maior que o texto) e enquadra a sala inteira, incluindo a altura das paredes. O cabeçalho da sala no painel continua fazendo o mesmo.
+2. **Posto de trabalho do Hélio.** O sofá de 2 lugares com almofada vermelha saiu. No lugar: mesa de madeira escura 1,7 × 0,8, cadeira de escritório e laptop aberto. A tela é um brilho neutro, sem conteúdo. Também há caneca, papel e vaso. Hélio senta de costas para a parede oeste, olhando a sala. Não há boneco do Hélio. A espera segue no sofá de 3 lugares e nas 2 poltronas, com 5 lugares.
+3. **Botão esquerdo = pan.** A rotação por mouse e toque foi removida (`enableRotate = false`). O botão direito, 1 dedo e as setas também movem; 2 dedos fazem pinça e movem. Girar fica só nos botões ⟲ ⟳.
+4. **Isométrica sem distorção.** A câmera já era ortográfica. A sensação de distorção vinha da órbita livre (qualquer inclinação e ângulo) e dos giros de 45°, que davam vistas oblíquas. Agora o ângulo é a isometria verdadeira e fixa, e os giros são de 90°, sempre isométricos. A visão geral reserva altura no topo para os rótulos da fileira do fundo. No celular, a planta não gira mais 45° (isso não era isométrico); por isso a visão geral fica menor e a sala se vê melhor pelo zoom/clique.
+5. **Quadro único.** Os dois quadros vermelhos ("PENSE COM CALMA…", "FAÇA AGORA") saíram. Na parede oeste, atrás da mesa, há um quadro 2,6 × 1,78 com moldura de madeira e passe-partout, com a ilustração da savana com o Kilimanjaro (`assets/quadro-savana.png`).
+
+Capturas r2 (`capturas-r2/`): `desktop-3d-isometrica-visao-geral.png`, `desktop-3d-clique-rotulo-sala-helio-mesa-quadro.png` (resultado de um clique real no letreiro), `desktop-3d-isometrica-girada-90.png`, `desktop-2d-planta.png`, `celular-3d-isometrica-visao-geral.png`, `celular-3d-foco-sala-helio.png`.
+
+Roteiro r2: (a) arrastar com o botão esquerdo deve mover, sem girar; (b) ⟲ ⟳ giram 90° sem mudar a inclinação; (c) clicar em "SALA DO HÉLIO" no piso deve aproximar a sala; (d) conferir a mesa, a cadeira, o laptop e o quadro único; (e) alternar 2D/3D.
