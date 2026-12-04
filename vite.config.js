@@ -38,9 +38,14 @@ const proxy = {
     target: `http://127.0.0.1:${STATUS_PORT}`,
     rewrite: (path) => path.replace(/^\/api/, ''),
   },
+  '/escritorio-dev/api': {
+    target: `http://127.0.0.1:${STATUS_PORT}`,
+    rewrite: (path) => path.replace(/^\/escritorio-dev\/api/, ''),
+  },
 };
 
 export default defineConfig({
+  base: '/escritorio-dev/',
   plugins: [statusServerPlugin()],
   server: { proxy },
   preview: { proxy },
