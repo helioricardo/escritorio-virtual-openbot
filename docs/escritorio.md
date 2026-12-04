@@ -25,6 +25,8 @@ A derivação de fase, antes feita pelo bridge, agora roda dentro do `status-ser
 
 O [ADR 0002](adr/0002-janela-de-status.md) registra a janela de dez minutos para evidência recente de trabalho; isso não significa que cada agente tenha recebido atividade nesse intervalo, nem altera as outras janelas do ADR 0001. O texto de atividade real é genérico, como “Em atividade” ou “Aguardando sua ação”; não é um resumo da tarefa.
 
+**Lotação (issue #38).** A Sala do Hélio tem 5 lugares sentados e o Lounge, 12. Quando acabam, o próximo agente fica **em pé, na fila**: na Sala do Hélio, junto à parede da porta, de frente para a mesa do Hélio (3 posições, o 1º mais perto da mesa); no Lounge, de frente para a bancada do café (3 posições). Além disso, os excedentes não aparecem individualmente na cena: um selo laranja “+N na fila” fica sobre o último da fila e, ao ser clicado, aproxima a sala; eles continuam listados no painel da sala, nos cartões do rodapé e na contagem. Quando um lugar vaga, quem chegou antes sobe um nível (do selo para em pé, de em pé para sentado), com uma caminhada curta dentro da sala. No painel, quem está em pé aparece como “em pé, na fila”. O status real de cada agente é aplicado de forma independente: uma falha em um agente não impede a atualização dos demais.
+
 Antes de uma resposta válida não vazia, a cena mostra dados iniciais de exemplo e o selo “Prévia · dados de exemplo”. Após receber status, mostra “Ao vivo · somente leitura”. Se a consulta falhar ou vier sem agentes, mantém a última posição conhecida e não sinaliza a falha; assim, o selo ao vivo não garante que os dados continuem atualizados. Os personagens em trânsito são reavaliados após chegar, em uma consulta posterior.
 
 ## Demonstração e conversa
@@ -33,7 +35,7 @@ Com `?demo=1`, a cena usa uma sequência local de exemplo a cada oito segundos; 
 
 ## Em revisão ou pendente
 
-- A [issue #32](https://github.com/helioricardo/escritorio-virtual-openbot/issues/32) trata de detectar "aguarda resposta de Hélio" direto do banco (extraída da #20); depende da investigação do DevOps no projeto OVO.
+- A [issue #38](https://github.com/helioricardo/escritorio-virtual-openbot/issues/38) trata da lotação da Sala do Hélio e do Lounge (fila em pé e selo “+N”), em revisão.
 - A [issue #26](https://github.com/helioricardo/escritorio-virtual-openbot/issues/26) trata de manter na própria mesa o agente que aguarda resposta de outro agente (distinto da #32).
 - A [issue #22](https://github.com/helioricardo/escritorio-virtual-openbot/issues/22) trata de tornar o indicador e o resumo de atividade mais informativos; o status real atual não fornece resumo da tarefa. Por decisão de Hélio, só é retomada depois das #20 (concluída) e #26.
 - A [issue #21](https://github.com/helioricardo/escritorio-virtual-openbot/issues/21) trata de envio real de mensagens. Consulte as issues para decisões, critérios e situação atual.

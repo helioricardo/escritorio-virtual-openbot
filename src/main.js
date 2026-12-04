@@ -62,9 +62,9 @@ const fill = new THREE.DirectionalLight('#cfe0ff', 0.5); fill.position.set(-14, 
 // ---------- planta (unidades de cena; x = leste, z = sul) ----------
 const X0 = -17, X1 = 17, Z0 = -11, Z1 = 6.5, CORR = -3.5;
 const ROOMS = {
-  helio:  { name: 'Sala do Hélio', x: [-17, -6],  z: [-11, -4.5], c: '#e08a2c', door: -11.5, aisle: -5.3, note: 'mesa do Hélio · 5 lugares de espera' },
+  helio:  { name: 'Sala do Hélio', x: [-17, -6],  z: [-11, -4.5], c: '#e08a2c', door: -11.5, aisle: -5.3, note: 'mesa do Hélio · 5 lugares + 3 em pé' },
   bot:    { name: 'Sala do Bot',   x: [-6, 1],    z: [-11, -4.5], c: '#7b5ea7', door: -2.5,  aisle: -5.3, note: '1 mesa' },
-  lounge: { name: 'Lounge',        x: [1, 17],    z: [-11, -4.5], c: '#b8453a', door: 6,     aisle: -5.3, note: '12 lugares' },
+  lounge: { name: 'Lounge',        x: [1, 17],    z: [-11, -4.5], c: '#b8453a', door: 6,     aisle: -5.3, note: '12 lugares + 3 em pé' },
   tech:   { name: 'Tech Team',     x: [-17, -6.5], z: [-2.5, 6.5], c: '#1f9e94', door: -9,    aisle: -1.6, note: '5 mesas' },
   areas:  { name: 'Áreas',         x: [-5, 3.5],  z: [-2.5, 6.5], c: '#3f7fbf', door: -0.75, aisle: -1.6, note: '6 mesas' },
   cowork: { name: 'Coworking',     x: [5, 17],    z: [-2.5, 6.5], c: '#c25a7c', door: 11,    aisle: -1.6, note: '10 mesas' },
@@ -342,6 +342,11 @@ const waitSeats = [
   ...sofa('helio', -8.3, -7.15, Math.PI / 2, 1, '#43474e', '#33363c'),
 ];
 coffeeTable(-11.6, -7.9, 1.6, 0.85);
+// Fila em pé (issue #38): quando os 5 lugares lotam, os próximos esperam em pé
+// junto à parede da porta, de frente para a mesa do Hélio; o 1º da fila é o
+// mais perto da mesa.
+function standSpot(room, x, z, tx, tz) { const pos = V(x, z); return { room, pos, rotY: faceTo(x, z, tx, tz), exit: pos.clone(), via: [], occupant: null, standing: true }; }
+const helioStands = [-13.6, -12.7, -11.8].map((x) => standSpot('helio', x, -5.95, -15.45, -7.7));
 B(scene, [0.3, 0.02, 0.2], [-11.9, 0.46, -7.95], '#7fbf8f', false); cyl(scene, 0.06, 0.12, [-11.2, 0.51, -7.85], '#e8e3d9', 10); B(scene, [0.12, 0.12, 0.12], [-11.2, 0.63, -7.85], '#5fa35a');
 floorLamp(-16.3, -10.3); plant(-7.0, -10.3, 1.3); plant(-16.3, -5.4, 0.9, '#c9744f');
 B(scene, [1.6, 0.55, 0.42], [-7.2, 0.28, -5.6], '#6b4f3a'); B(scene, [1.6, 0.04, 0.44], [-7.2, 0.57, -5.6], '#8a6a4a');
@@ -382,6 +387,8 @@ const loungeSeats = [
   ...sofa('lounge', 15.7, -7.25, 0, 1, '#d9cbb3', '#bfae92', null, (e) => [[16.6, e.z]]),
   ...sofa('lounge', 9.5, -6.25, 0, 3, RED, RED_D, null, viaA),
 ];
+// Fila em pé do Lounge (issue #38): de frente para a bancada do café.
+const loungeStands = [3.0, 4.2, 5.4].map((x) => standSpot('lounge', x, -9.05, x, -10.6));
 roundTable(9.5, -8, 0.6); cyl(scene, 0.05, 0.1, [9.3, 0.53, -8.1], '#3d7fb8', 10); cyl(scene, 0.05, 0.1, [9.7, 0.53, -7.9], '#e9e4da', 10);
 roundTable(14.6, -8.5, 0.45); pouf(16.3, -9.0, '#8a93a0'); pouf(12.8, -10.4, '#5f6875');
 plant(16.4, -10.5, 1.3); plant(7.2, -10.5, 1.1, '#c9744f'); plant(1.6, -10.5, 1.0); plant(16.4, -5.4, 0.8);
@@ -498,10 +505,59 @@ const AGENTS = [
 ];
 D_.bot = botDesk;
 const byId = Object.fromEntries(AGENTS.map((a) => [a.id, a]));
-function poolFor(status) { return status === 'waiting' ? waitSeats : loungeSeats; }
-function takeSeat(status, a) { const s = poolFor(status).find((x) => !x.occupant); s.occupant = a; return s; }
+// Lotação (issue #38): cada sala de espera tem lugares sentados, depois
+// posições em pé e, por fim, um excesso sem limite (agentes ocultos, contados
+// no selo "+N" sobre o último da fila). Nunca falta lugar: nenhum status real
+// pode deixar o agente preso na mesa.
+const POOLS = {
+  waiting: { room: 'helio', seats: waitSeats, stands: helioStands, overflow: [] },
+  idle: { room: 'lounge', seats: loungeSeats, stands: loungeStands, overflow: [] },
+};
+let queueSeq = 0;
+function poolFor(status) { return status === 'waiting' ? POOLS.waiting : POOLS.idle; }
+function poolOfRoom(room) { return Object.values(POOLS).find((P) => P.room === room); }
+function takeSeat(status, a) {
+  const P = poolFor(status);
+  let s = P.seats.find((x) => !x.occupant) || P.stands.find((x) => !x.occupant);
+  if (!s) { const last = P.stands.at(-1); s = { ...last, pos: last.pos.clone(), exit: last.exit.clone(), overflow: true, occupant: null }; P.overflow.push(s); }
+  s.occupant = a; a.queuedAt = ++queueSeq;
+  return s;
+}
+function releaseSeat(seat) {
+  seat.occupant = null;
+  if (seat.overflow) Object.values(POOLS).forEach((P) => { const i = P.overflow.indexOf(seat); if (i >= 0) P.overflow.splice(i, 1); });
+}
 function seatOf(a, status) { return status === 'working' ? a.desk.seat : takeSeat(status, a); }
-function placeSit(a, seat) { a.seat = seat; a.sit.g.position.copy(seat.pos); a.sit.g.rotation.y = seat.rotY; a.sit.g.visible = true; a.stand.g.visible = false; }
+function placeSit(a, seat) {
+  a.seat = seat;
+  if (seat.overflow) { a.sit.g.visible = false; a.stand.g.visible = false; return; }
+  if (seat.standing) {
+    a.stand.g.position.copy(seat.pos); a.stand.g.rotation.y = seat.rotY;
+    [...a.stand.legs, ...a.stand.arms].forEach((l) => (l.rotation.x = 0));
+    a.sit.g.visible = false; a.stand.g.visible = true; return;
+  }
+  a.sit.g.position.copy(seat.pos); a.sit.g.rotation.y = seat.rotY; a.sit.g.visible = true; a.stand.g.visible = false;
+}
+// Quem chegou antes sobe de nível quando vaga um lugar: do excesso para em pé,
+// de em pé para sentado. Só move quem já está parado; quem ainda caminha é
+// reavaliado ao chegar (stepWalk).
+function rebalance(P) {
+  if (!P) return;
+  const tiers = [P.seats, P.stands];
+  tiers.forEach((tier, t) => tier.forEach((spot) => {
+    if (spot.occupant) return;
+    const next = [...tiers.slice(t + 1).flat(), ...P.overflow].map((s) => s.occupant)
+      .filter((a) => a && !a.walk).sort((p, q) => p.queuedAt - q.queuedAt)[0];
+    if (next) shiftInRoom(next, spot);
+  }));
+}
+function shiftInRoom(a, spot) {
+  const from = a.seat;
+  releaseSeat(from); spot.occupant = a;
+  const pts = [from.pos.clone(), ...(spot.standing ? [] : [spot.exit.clone()]), spot.pos.clone()].filter((p, i, arr) => !i || p.distanceTo(arr[i - 1]) > 0.05);
+  a.walk = { pts, i: 0, t: 0, to: spot, dest: ROOMS[spot.room].name };
+  a.sit.g.visible = false; a.stand.g.visible = true; a.stand.g.position.copy(pts[0]);
+}
 
 AGENTS.forEach((a) => {
   a.desk = D_[a.id];
@@ -561,11 +617,12 @@ function routeOut(seat) {
 function moveTo(a, status, act) {
   if (a.walk) return;
   const from = a.seat;
-  if (from.occupant) from.occupant = null;
+  if (from.occupant === a) releaseSeat(from);
   const to = seatOf(a, status);
   const pts = [...routeOut(from), ...routeOut(to).reverse()].filter((p, i, arr) => !i || p.distanceTo(arr[i - 1]) > 0.05);
   a.status = status; a.act = act; a.walk = { pts, i: 0, t: 0, to, dest: ROOMS[to.room].name };
   a.sit.g.visible = false; a.stand.g.visible = true; a.stand.g.position.copy(pts[0]);
+  rebalance(poolOfRoom(from.room));
   syncDesks(); renderUI();
 }
 function stepWalk(a, dt) {
@@ -574,7 +631,7 @@ function stepWalk(a, dt) {
     const p0 = w.pts[w.i], p1 = w.pts[w.i + 1], len = p0.distanceTo(p1), left = len * (1 - w.t);
     if (move >= left) { move -= left; w.i++; w.t = 0; } else { w.t += move / len; move = 0; }
   }
-  if (w.i >= w.pts.length - 1) { placeSit(a, w.to); a.walk = null; syncDesks(); renderUI(); return; }
+  if (w.i >= w.pts.length - 1) { placeSit(a, w.to); a.walk = null; rebalance(poolOfRoom(w.to.room)); syncDesks(); renderUI(); return; }
   const p0 = w.pts[w.i], p1 = w.pts[w.i + 1];
   a.stand.g.position.lerpVectors(p0, p1, w.t);
   const dx = p1.x - p0.x, dz = p1.z - p0.z;
@@ -690,18 +747,45 @@ AGENTS.forEach((a) => {
   a.tag.querySelector('.pill').onclick = () => openChat(a, true);
   labels.append(a.tag);
 });
+// Selo "+N" (issue #38): agentes além das posições em pé ficam ocultos e são
+// contados aqui, sobre o último da fila. Clicar aproxima a câmera da sala.
+Object.values(POOLS).forEach((P) => {
+  P.badge = document.createElement('div'); P.badge.className = 'tag queue-more'; P.badge.hidden = true;
+  P.badge.innerHTML = '<button class="pill"><span></span></button>';
+  P.badge.querySelector('.pill').onclick = () => focusRoom(P.room, 650);
+  labels.append(P.badge);
+});
+function syncBadges() {
+  Object.values(POOLS).forEach((P) => {
+    const n = P.overflow.filter((s) => s.occupant && !s.occupant.walk).length, was = P.badge.hidden;
+    P.badge.hidden = !n;
+    if (!n) return;
+    P.badge.querySelector('.pill span').textContent = `+${n} na fila`;
+    P.badge.querySelector('.pill').setAttribute('aria-label', `Mais ${n} ${n === 1 ? 'agente' : 'agentes'} na fila: ${ROOMS[P.room].name}. Aproximar a sala`);
+    if (was) P.badge._w = 0;
+  });
+}
 const vv = new THREE.Vector3();
 // Posiciona os rótulos sem sobreposição: o mais à frente fica sobre a cabeça; os demais sobem em degraus, sempre na vertical da própria cabeça, sem conector (D · Degrau).
 let compact = null;
 function placeLabels() {
   const wpp = (2 * FH) / (camera.zoom * innerHeight), c = wpp > 0.05;
   if (c !== compact) { compact = c; labels.classList.toggle('compact', c); AGENTS.forEach((a) => (a.tag._w = 0)); }
-  const items = AGENTS.map((a) => {
-    const fig = a.walk ? a.stand : a.sit;
+  const measure = (el, x, y) => {
+    if (!el._w) { el._w = el.offsetWidth; el._h = el.offsetHeight; el._pw = el.querySelector('.pill').offsetWidth; }
+    return { el, x: (x + 1) * innerWidth / 2, y: (1 - y) * innerHeight / 2, w: el._w, h: el._h };
+  };
+  const items = AGENTS.filter((a) => !a.tag.hidden).map((a) => {
+    const fig = a.walk || a.seat.standing ? a.stand : a.sit;
     fig.anchor.getWorldPosition(vv).project(camera);
-    if (!a.tag._w) { a.tag._w = a.tag.offsetWidth; a.tag._h = a.tag.offsetHeight; a.tag._pw = a.tag.querySelector('.pill').offsetWidth; }
-    return { a, x: (vv.x + 1) * innerWidth / 2, y: (1 - vv.y) * innerHeight / 2, w: a.tag._w, h: a.tag._h };
-  }).sort((p, q) => q.y - p.y);
+    return measure(a.tag, vv.x, vv.y);
+  });
+  Object.values(POOLS).forEach((P) => {
+    if (P.badge.hidden) return;
+    vv.copy(P.stands.at(-1).pos).setY(1.75).project(camera);
+    items.push(measure(P.badge, vv.x, vv.y));
+  });
+  items.sort((p, q) => q.y - p.y);
   const placed = [];
   const vw = document.documentElement.clientWidth, clampX = (x, w) => Math.min(vw - w / 2 - 6, Math.max(w / 2 + 6, x));
   const free = (x, y, w, h) => y - h > 6 && placed.every((o) => Math.abs(x - o.x) >= (w + o.w) / 2 + 4 || y <= o.y - o.h - 3 || y - h >= o.y + 3);
@@ -714,14 +798,15 @@ function placeLabels() {
     let best = null;
     for (let k = 0; k < 10 && !best; k++) { const x = clampX(it.x, it.w), y = it.y - k * (it.h + 3); if (free(x, y, it.w, it.h)) best = { x, y }; }
     best ??= { x: clampX(it.x, it.w), y: it.y };
-    const pw = it.a.tag._pw;
-    it.a.tag.style.setProperty('--tx', `${Math.min(pw - 10, Math.max(10, it.x - (best.x - pw / 2)))}px`);
-    it.a.tag.style.transform = `translate(${best.x}px,${best.y}px) translate(-50%,-100%)`;
+    const pw = it.el._pw;
+    it.el.style.setProperty('--tx', `${Math.min(pw - 10, Math.max(10, it.x - (best.x - pw / 2)))}px`);
+    it.el.style.transform = `translate(${best.x}px,${best.y}px) translate(-50%,-100%)`;
     placed.push({ ...it, ...best });
   }
 }
 function labelContent(a) {
   a.tag._w = 0;
+  a.tag.hidden = !a.walk && !!a.seat.overflow;
   const st = a.walk ? 'walking' : a.status;
   const act = a.tag.querySelector('.act');
   act.textContent = a.walk ? `A caminho: ${a.walk.dest}` : a.status === 'idle' ? '' : a.act;
@@ -776,6 +861,7 @@ function renderUI() {
     cards.append(b);
   });
   AGENTS.forEach(labelContent);
+  syncBadges();
   if (chatAgent) chatHeader(chatAgent);
 }
 function agentRow(a) {
@@ -783,7 +869,7 @@ function agentRow(a) {
   b.className = 'agent-row' + (filter !== 'all' && a.status !== filter ? ' dim' : '');
   b.innerHTML = `<span class="av">${avatar(a.p)}</span><b></b><span class="st" style="--c:${STATUS[st].c}">${STATUS[st].label}</span><small></small>`;
   b.querySelector('b').textContent = a.name;
-  const away = !a.walk && a.status !== 'working' ? ` · mesa em ${ROOMS[a.home].name}` : '';
+  const away = !a.walk && a.status !== 'working' ? `${a.seat.standing ? ' · em pé, na fila' : ''} · mesa em ${ROOMS[a.home].name}` : '';
   b.querySelector('small').textContent = (a.walk ? `A caminho: ${a.walk.dest}` : a.status === 'idle' ? 'Sem tarefa' : a.act) + away;
   b.setAttribute('aria-label', `${a.name}, ${STATUS[st].label}. Abrir conversa`);
   b.onclick = () => openChat(a, true);
@@ -860,7 +946,8 @@ if (Q.get('demo') === '1') {
     dataMode.innerHTML = on ? '<i class="dot live"></i>Ao vivo · somente leitura' : '<i class="dot demo"></i>Prévia · dados de exemplo';
   }
   function applyRealStatus(list) {
-    list.forEach(({ name, status }) => {
+    // Um agente com problema não pode travar a atualização dos demais (issue #38).
+    list.forEach(({ name, status }) => { try {
       const a = AGENTS.find((x) => x.name === name);
       if (!a) return;
       const local = REAL_TO_LOCAL[status] || 'idle';
@@ -873,7 +960,7 @@ if (Q.get('demo') === '1') {
         return;
       }
       moveTo(a, local, REAL_ACT[local]);
-    });
+    } catch (err) { console.error(`Status real de ${name} não aplicado:`, err); } });
     setLive(true);
   }
   async function pollStatus() {
@@ -942,7 +1029,7 @@ overview(0);
 if (Q.get('focus')) focusRoom(Q.get('focus'), 0);
 if (Q.get('chat')) { openChat(byId[Q.get('chat')], false, true); if (Q.get('chatmin')) minimize('p-chat'); focusAgent(byId[Q.get('chat')]); if (tw) { stepTween(tw.t0 + tw.ms); } }
 if (Q.get('walk')) { const [id, st] = Q.get('walk').split(':'); const a = byId[id]; moveTo(a, st, st === 'working' ? a.work || a.act : 'Aguardando sua aprovação'); const t = +(Q.get('t') || 2.5); for (let i = 0; i < t * 30; i++) a.walk && stepWalk(a, 1 / 30); }
-window.__office = { renderer, scene, camera, controls, AGENTS, moveTo, focusRoom, overview, openChat, rotate, setMode: (m) => { mode = m; applyMode(); overview(0); }, get tw() { return tw; } };
+window.__office = { renderer, scene, camera, controls, AGENTS, POOLS, moveTo, focusRoom, overview, openChat, rotate, setMode: (m) => { mode = m; applyMode(); overview(0); }, get tw() { return tw; } };
 
 let last = 0, prev = performance.now();
 renderer.setAnimationLoop((now) => {

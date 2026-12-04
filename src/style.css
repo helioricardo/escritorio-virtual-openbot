@@ -154,3 +154,8 @@ button:focus-visible,textarea:focus-visible{outline:3px solid var(--waiting);out
   .dock-nav{flex-basis:44px;min-width:44px}
   body.chat-open:has(#p-chat:not(.is-min)) .cam{display:none}
 }
+/* Selo "+N na fila" (issue #38): agentes além das posições em pé. */
+.tag.queue-more .pill{background:#e08a2c;color:#fff;border-color:rgba(0,0,0,.12);cursor:pointer}
+.tag.queue-more[hidden]{display:none}
+.tag[hidden]{display:none}
+.tag.queue-more .pill::after{border-top-color:#e08a2c}
