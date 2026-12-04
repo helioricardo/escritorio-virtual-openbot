@@ -685,7 +685,7 @@ const labels = document.getElementById('labels');
 let filter = 'all';
 AGENTS.forEach((a) => {
   a.tag = document.createElement('div'); a.tag.className = 'tag';
-  a.tag.innerHTML = '<span class="act"></span><button class="pill"><i class="dot"></i><span></span></button><i class="stem"></i>';
+  a.tag.innerHTML = '<span class="act"></span><button class="pill"><i class="dot"></i><span></span></button>';
   a.tag.querySelector('.pill span').textContent = a.name;
   a.tag.querySelector('.pill').onclick = () => openChat(a, true);
   labels.append(a.tag);
@@ -699,22 +699,23 @@ function placeLabels() {
   const items = AGENTS.map((a) => {
     const fig = a.walk ? a.stand : a.sit;
     fig.anchor.getWorldPosition(vv).project(camera);
-    if (!a.tag._w) { a.tag._w = a.tag.offsetWidth; a.tag._h = a.tag.offsetHeight; }
+    if (!a.tag._w) { a.tag._w = a.tag.offsetWidth; a.tag._h = a.tag.offsetHeight; a.tag._pw = a.tag.querySelector('.pill').offsetWidth; }
     return { a, x: (vv.x + 1) * innerWidth / 2, y: (1 - vv.y) * innerHeight / 2, w: a.tag._w, h: a.tag._h };
   }).sort((p, q) => q.y - p.y);
   const placed = [];
+  const vw = document.documentElement.clientWidth, clampX = (x, w) => Math.min(vw - w / 2 - 6, Math.max(w / 2 + 6, x));
   const free = (x, y, w, h) => y - h > 6 && placed.every((o) => Math.abs(x - o.x) >= (w + o.w) / 2 + 4 || y <= o.y - o.h - 3 || y - h >= o.y + 3);
+  // D · Degrau (docs/design/escritorio-completo-voxel/DESIGN.md, "Rótulos
+  // próximos"): o rótulo só sobe, sempre alinhado na vertical com a própria
+  // cabeça — nunca desloca para o lado. Sem conector; a pílula tem um bico
+  // (CSS, ::after) que aponta para a cabeça mesmo quando a borda da tela
+  // empurra o rótulo (--tx).
   for (const it of items) {
     let best = null;
-    search: for (let k = 0; k < 7; k++) for (const side of [0, 1, -1]) {
-      const x = Math.min(document.documentElement.clientWidth - it.w / 2 - 6, Math.max(it.w / 2 + 6, it.x + side * (it.w / 2 + 14))), y = it.y - k * (it.h + 3) + (side ? it.h * 0.4 : 0);
-      if (free(x, y, it.w, it.h)) { best = { x, y }; break search; }
-    }
-    best ??= { x: Math.min(document.documentElement.clientWidth - it.w / 2 - 6, Math.max(it.w / 2 + 6, it.x)), y: it.y };
-    const ex = it.x - best.x, ey = it.y - best.y, L = Math.hypot(ex, ey);
-    const stem = it.a.tag.querySelector('.stem');
-    stem.style.height = `${L > 2 ? L : 0}px`;
-    stem.style.transform = `rotate(${Math.atan2(-ex, ey)}rad)`;
+    for (let k = 0; k < 10 && !best; k++) { const x = clampX(it.x, it.w), y = it.y - k * (it.h + 3); if (free(x, y, it.w, it.h)) best = { x, y }; }
+    best ??= { x: clampX(it.x, it.w), y: it.y };
+    const pw = it.a.tag._pw;
+    it.a.tag.style.setProperty('--tx', `${Math.min(pw - 10, Math.max(10, it.x - (best.x - pw / 2)))}px`);
     it.a.tag.style.transform = `translate(${best.x}px,${best.y}px) translate(-50%,-100%)`;
     placed.push({ ...it, ...best });
   }

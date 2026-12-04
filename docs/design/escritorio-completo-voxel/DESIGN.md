@@ -45,7 +45,7 @@ Salas de cima com divisórias de vidro até o teto; salas da frente com mureta b
 ## Componentes e estados
 
 - **Agente na cena**: boneco voxel com rosto, cabelo, roupa e cor próprios (aparência de exemplo). Estados: *Trabalhando* (sentado na mesa, monitor animado, verde-azulado `#1f9e94`), *Precisa de você* (no sofá da Sala do Hélio, laranja `#e08a2c`), *Sem tarefa* (no Lounge, cinza `#8a93a0`), *A caminho* (em pé caminhando pelo corredor, azul `#5b7bd5`, etiqueta “A caminho: <sala>”).
-- **Rótulo**: nome em pílula clara + atividade em etiqueta da cor do status. Quando dois rótulos colidem, o de trás sobe ou vai para o lado e fica ligado à cabeça por uma haste. Com o zoom afastado (celular, visão geral), só “Precisa de você” e “A caminho” mantêm a atividade; as outras voltam ao aproximar.
+- **Rótulo**: nome em pílula clara + atividade em etiqueta da cor do status. Quando dois rótulos colidem, o de trás sobe em degraus, sempre na vertical da própria cabeça, sem conector (ver Revisão 4). Com o zoom afastado (celular, visão geral), só “Precisa de você” e “A caminho” mantêm a atividade; as outras voltam ao aproximar.
 - **Painel do escritório**: marca, aviso “Prévia · dados de exemplo”, relógio, 3 contadores (trabalhando / precisam de você / sem tarefa — clicáveis como filtro), filtros por status, lista de salas pela localização atual (“2 agora · 5 mesas livres”), agentes fora da mesa mostram “mesa em <sala>”.
 - **Conversa**: avatar, nome, função, status com atividade, aviso de mockup, histórico rotulado “exemplo”, campo de mensagem, botão Enviar desabilitado com “Envio real fica para um lote futuro”. Não modal; Esc ou × fecha. Abrir enquadra o agente na área livre da cena.
 - **Câmera**: Visão geral, 3D/2D, ⟲ ⟳, − +, Rótulos, dica de gestos. (r3: a demonstração de deslocamento saiu da interface; ver `?demo=1` na Revisão 3.)
@@ -125,3 +125,46 @@ Roteiro r3:
 - (c) Clicar em outro agente: a janela troca de agente e mantém o estado.
 - (d) No rodapé, rolar com a roda e usar ‹ ›.
 - (e) Sem `?demo=1` não aparece botão de simulação e nada se move; com `?demo=1`, testar a tecla D.
+
+
+## Revisão 4 — Rótulos próximos: conector (Hélio escolheu D · Degrau)
+
+A prévia comparou 5 alternativas de conector para rótulos que colidem (A Reta, B Curva, C Cotovelo, D Degrau, E Fila). Hélio escolheu **D · Degrau**. Substitui a haste reta (`.stem`) da versão anterior (porto no app real pela issue #17/PR #19). Não há conector de nenhum tipo.
+
+**Anatomia do rótulo** (de cima para baixo, centralizado):
+- Atividade: etiqueta na cor do status, 11 px/700, padding 3×8, raio 8. Altura 19 px; 15 px no modo compacto. Fica oculta quando vazia ou no modo compacto, salvo "Precisa de você" e "A caminho".
+- 3 px de espaço.
+- Pílula do nome: 12 px/800, fundo `rgba(255,252,246,.95)`, borda `rgba(60,48,36,.2)`, raio 9. Altura 26 px; 22 px no modo compacto.
+- **Bico**: um triângulo apontando para baixo, logo abaixo da pílula. Tem 12 px de largura e 6 px de altura, na mesma cor de fundo da pílula, com `drop-shadow(0 1px 0 rgba(60,48,36,.25))`. O rótulo ganha `padding-bottom: 6px` para o bico caber, e **a ponta do bico é o ponto âncora** do rótulo.
+- Altura total medida: 54 px normal; 46 px compacto com atividade; 28 px compacto sem atividade.
+
+**Âncora**: é o ponto 0,38 unidade acima do topo da cabeça, projetado na tela. É o mesmo ponto usado antes.
+
+**Regra de posicionamento**, recalculada a cada quadro:
+1. Ordene os agentes pela âncora, da mais baixa para a mais alta na tela (maior `y` primeiro). Quem está mais à frente escolhe primeiro e fica junto da cabeça.
+2. Para cada agente, teste os degraus `k = 0, 1, … 9`:
+   - Horizontal: `x = âncora.x`, limitado a `[w/2 + 6, larguraDaJanela − w/2 − 6]`.
+   - Vertical (base do rótulo): `y = âncora.y − k·(h + 3)`. Cada degrau sobe a altura do próprio rótulo mais 3 px; **nunca desloca para o lado**.
+   - Use o primeiro degrau **livre**. Livre quando o topo fica a mais de 6 px do topo da janela (`y − h > 6`) e, contra cada rótulo já colocado `o`, vale pelo menos uma destas: `|x − o.x| ≥ (w + o.w)/2 + 4`, `y ≤ o.y − o.h − 3` ou `y − h ≥ o.y + 3`.
+3. Se nenhum dos 10 degraus estiver livre, o rótulo fica em `k = 0`. Esse é um caso raro, que só ocorre com 10 ou mais rótulos empilhados na mesma coluna (ou perto do topo da janela, onde subir esgota a margem antes de achar espaço livre).
+4. **Bico sobre a cabeça**:
+   - Em geral, `left` do bico = `âncora.x − (x − larguraDaPílula/2)`, limitado a `[10, larguraDaPílula − 10]` px.
+   - O bico só sai do centro quando a borda da tela empurra o rótulo.
+   - É feito com a variável CSS `--tx` na pílula.
+5. Removida a `.stem` e o cálculo de `L`/rotação.
+
+**Estados que não mudam**: esmaecimento pelo filtro (opacidade 0,3), botão Rótulos (oculta tudo), clique na pílula abre a conversa.
+
+**Limite aceito**: com a visão bem afastada (visão geral no celular), ou perto do topo da janela, um rótulo empilhado alto pode ficar distante da cabeça.
+
+**Verificação**, feita na prévia e repetida na implementação (`tests/labels.spec.js`):
+- 0 sobreposições entre rótulos na Sala do Hélio com 3 agentes, na visão geral do desktop (1440×900) e na visão geral do celular (390×844).
+- Quando a borda direita empurra o rótulo do Bot, ele para a 6 px da borda (direita em 1434 numa janela de 1440) e o bico vai para 44 px numa pílula de 54 px, o limite de 10 px da ponta.
+
+Capturas em `capturas-d/`: `desktop-sala-helio-3-agentes-degrau.png`, `desktop-visao-geral-degrau.png` e `celular-visao-geral-degrau.png`.
+
+Roteiro r4:
+- (a) Com Dev, QA e Financeiro no sofá, os rótulos ficam em degraus, cada um na vertical da própria cabeça, sem linha.
+- (b) Aproxime e afaste o zoom: nunca pode haver sobreposição.
+- (c) Arraste até um agente encostar na borda da tela: o rótulo para na margem de 6 px e o bico continua sobre a cabeça.
+- (d) Na visão geral do celular, só "Precisa de você" e "A caminho" mostram atividade.
