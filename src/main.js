@@ -691,7 +691,7 @@ AGENTS.forEach((a) => {
   labels.append(a.tag);
 });
 const vv = new THREE.Vector3();
-// Posiciona os rótulos sem sobreposição: o mais à frente fica sobre a cabeça; os demais sobem ou vão para o lado, ligados por uma haste.
+// Posiciona os rótulos sem sobreposição: o mais à frente fica sobre a cabeça; os demais sobem em degraus, sempre na vertical da própria cabeça, sem conector (D · Degrau).
 let compact = null;
 function placeLabels() {
   const wpp = (2 * FH) / (camera.zoom * innerHeight), c = wpp > 0.05;
