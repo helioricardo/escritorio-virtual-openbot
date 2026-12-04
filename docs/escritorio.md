@@ -36,6 +36,15 @@ Com `?demo=1`, a cena usa uma sequência local de exemplo a cada oito segundos; 
 - A [issue #21](https://github.com/helioricardo/escritorio-virtual-openbot/issues/21) trata de envio real de mensagens; a [issue #20](https://github.com/helioricardo/escritorio-virtual-openbot/issues/20), de avaliar leitura direta do banco em lugar da ponte; a [issue #26](https://github.com/helioricardo/escritorio-virtual-openbot/issues/26), de espera por outro agente. Consulte as issues para decisões, critérios e situação atual.
 - A revisão histórica previa, entre outros pontos, autenticação e ingestão por Worker/Durable Object, conversas nativas, painel de uso e monitoramento do feed. Não se deve inferir que esses recursos estejam implementados ou autorizados para publicação a partir daquela proposta.
 
+## Endereços e implantação
+
+- Desenvolvimento: [apps.helioricardo.cloud/escritorio-dev/](https://apps.helioricardo.cloud/escritorio-dev/).
+- Validação: [apps.helioricardo.cloud/escritorio-dev/validacao/](https://apps.helioricardo.cloud/escritorio-dev/validacao/).
+
+Os dois endereços são protegidos pelo Cloudflare Access. As rotas antigas pelo IP mantêm autenticação básica. O acesso ao endereço, por si só, não identifica o commit publicado; DevOps registra a versão de cada implantação autorizada.
+
+Ao preparar uma implantação, preserve o prefixo correspondente na configuração `base` do Vite: `/escritorio-dev/` para desenvolvimento e `/escritorio-dev/validacao/` para validação. As branches de infraestrutura existentes mantêm essas configurações separadas; não altere as branches de implantação apenas para trocar os links. O proxy deve continuar encaminhando a API sob o mesmo prefixo para o servidor de status. A publicação e a verificação da versão servida cabem ao DevOps após autorização.
+
 ## Verificação local
 
 `npm install`, `npm run dev`, `npm run build` e `npx playwright test --workers=1` são os comandos do projeto. Sem configuração e acesso à ponte, a prévia permanece com dados de exemplo. O servidor Vite local não fornece por si só autenticação de acesso: não exponha a prévia sem os controles do ambiente autorizado. A validação de uma versão publicada e do acesso real à ponte depende do ambiente correspondente.
