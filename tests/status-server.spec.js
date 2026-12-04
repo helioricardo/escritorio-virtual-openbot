@@ -108,6 +108,25 @@ test.describe('readAgentPhases (leitura direta do openbot.db)', () => {
     );
   });
 
+  // Caso real de 04/12: a plataforma encerrou o turno (~10 min depois) com a
+  // pergunta ainda aberta no app (resolution NULL). Continua sendo aguardo e
+  // vence a evidência recente de trabalho (o próprio turn.completed).
+  test('"blocked": pergunta pendente (resolution null) depois que o turno terminou', () => {
+    expect(
+      phaseOf([
+        {
+          name: 'QA',
+          activeTurnId: null,
+          messages: [
+            { itemType: 'question_prompt', createdAt: iso(12 * 60_000) },
+            { itemType: 'agentMessage', createdAt: iso(2 * 60_000) },
+          ],
+          lastActivityAt: iso(2 * 60_000),
+        },
+      ]),
+    ).toBe('blocked');
+  });
+
   // Decisão explícita de Hélio: pergunta expirada não é "aguardo" — o agente
   // nunca fica preso na Sala do Hélio nem volta a "working" por essa thread;
   // cai para o que a sessão indicar (aqui, "ready": sessão ativa e recente).
