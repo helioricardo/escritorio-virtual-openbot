@@ -1,7 +1,7 @@
 # ADR 0001 · Derivação de fase real dos agentes
 
-- Status: decisão de regra aceita por Hélio; mapeamento de sala (lounge) pendente de confirmação.
-- Data: 2026-12-03.
+- Status: decisão de regra aceita por Hélio; mapeamento de sala confirmado e implementado (issue #17, PR #19).
+- Data: 2026-12-03 (regra de fase); 2026-12-04 (roteamento de sala confirmado).
 
 ## Contexto
 
@@ -39,13 +39,16 @@ Isso supera o balde único "ready" da issue #9: `ready` passa a ser estritamente
 
 O OVO usa só `projection_threads.active_turn_id` como sinal primário de `working`. No incidente do turno travado do Dev (restart manual do OpenBot), DevOps observou esse ponteiro ficar dessincronizado de `projection_turns.status` por causa de uma entrega órfã. A implementação deve validar os dois juntos — `active_turn_id` não nulo **e** o turno referenciado com `status = 'running'` em `projection_turns` — e não confiar no ponteiro isolado, para não repetir essa inconsistência na tela.
 
-## Em aberto
+## Roteamento de sala (confirmado, issue #17 / PR #19)
 
-A seção da documentação do OVO recebida só cobre o caso `restarting` (confinado ao Lounge). Não há, até aqui, confirmação do Hélio sobre onde cada fase fica fisicamente na planta. Proposta em avaliação, ainda **não decidida**:
+Decisão final, diferente da proposta em avaliação quando este ADR foi aberto (ver histórico abaixo): `ready` fica dentro do Lounge, junto com `idle`/`stopped`, não fora dele. Regra implementada e validada fim a fim (QA, PR #19):
 
-- `idle` e `stopped` → Lounge (repouso confirmado, como já define o glossário).
-- `ready` e `blocked` (Sala de espera) → permanecem fora do Lounge, na própria estação ou na sala de espera.
+- `working` → mesa da equipe do agente (Tech Team, Áreas, Coworking ou Sala do Bot, conforme o agente).
+- `blocked`/`restarting` → Sala do Hélio (sofá/poltronas, sala de espera) — "precisa de você".
+- `ready`/`idle`/`stopped` → Lounge — "sem tarefa".
+
+Histórico: a proposta original avaliada aqui sugeria `ready` fora do Lounge (na própria estação ou na sala de espera). Hélio e QA confirmaram, na implementação, que `ready` deve ir para o Lounge como os demais estados de repouso — mantido por registro, não vale mais como regra.
 
 ## Consequência
 
-Este ADR substitui o modelo de três baldes da issue #9 como base de dados para qualquer nova fatia de trabalho sobre status real (issue #5 em diante). Nenhum código foi alterado por este documento; a implementação será fatiada em issue própria depois da confirmação do roteamento de sala.
+Este ADR substitui o modelo de três baldes da issue #9 como base de dados para qualquer nova fatia de trabalho sobre status real. Implementado nas issues #16 (porte visual) e #17 (status e roteamento de sala reais via `ovo-bridge`, PR #19).
