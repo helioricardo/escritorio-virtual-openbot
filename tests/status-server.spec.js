@@ -91,6 +91,53 @@ test.describe('readAgentPhases (leitura direta do openbot.db)', () => {
     expect(phaseOf([{ name: 'Dev', activeTurnId: 'turn-1', turnStatus: 'completed' }])).toBe('stopped');
   });
 
+  // Issue #32 (ADR 0001, "sinal de pergunta pendente"): um turno "running"
+  // cuja última mensagem é um question_prompt não é trabalho em andamento —
+  // é espera por resposta humana. Vence sobre "working" e tem a mesma
+  // prioridade máxima de `agent_waits` (ambos levam à Sala do Hélio).
+  test('"blocked": pergunta pendente fresca (última mensagem da thread com turno "running" é question_prompt, dentro de STATUS_WINDOW_MS/10min)', () => {
+    expect(
+      phaseOf([{ name: 'Dev', activeTurnId: 'turn-1', messages: [{ itemType: 'question_prompt', createdAt: iso(2 * 60_000) }] }]),
+    ).toBe('blocked');
+  });
+
+  // Decisão explícita de Hélio: pergunta expirada não é "aguardo" — o agente
+  // nunca fica preso na Sala do Hélio nem volta a "working" por essa thread;
+  // cai para o que a sessão indicar (aqui, "ready": sessão ativa e recente).
+  test('pergunta pendente expirada (>10min): não é "blocked" nem "working", cai para "ready" conforme a sessão', () => {
+    expect(
+      phaseOf([
+        {
+          name: 'Dev',
+          activeTurnId: 'turn-1',
+          messages: [{ itemType: 'question_prompt', createdAt: iso(20 * 60_000) }],
+          session: { state: 'active', updatedAt: iso(2 * 60_000) },
+        },
+      ]),
+    ).toBe('ready');
+  });
+
+  // Pergunta respondida: o turno deixa de estar "running" (não entra nem na
+  // consulta de threads candidatas), então essa thread nunca conta como
+  // aguardo — comportamento inalterado em relação à #20; outra evidência de
+  // trabalho recente ainda derruba para "working" normalmente.
+  test('pergunta já respondida (turno virou "completed"): comportamento inalterado, não é tratada como aguardo', () => {
+    expect(
+      phaseOf([
+        {
+          name: 'Dev',
+          activeTurnId: 'turn-1',
+          turnStatus: 'completed',
+          messages: [
+            { itemType: 'question_prompt', createdAt: iso(20 * 60_000) },
+            { itemType: 'assistant_message', createdAt: iso(60_000) },
+          ],
+          lastActivityAt: iso(60_000),
+        },
+      ]),
+    ).toBe('working');
+  });
+
   test('"working": sem turno ativo, mas com evidência recente de trabalho (STATUS_WINDOW_MS, 10min)', () => {
     expect(phaseOf([{ name: 'Dev', lastActivityAt: iso(5 * 60_000) }])).toBe('working');
   });

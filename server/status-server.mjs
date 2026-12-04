@@ -37,10 +37,10 @@ function isRecent(isoValue, windowMs, nowMs) {
 // turn ported OVO's `derivePhase()`), one condition per phase, evaluated in
 // order; the first match wins.
 export function derivePhase(signals, nowMs = Date.now(), windows = PHASE_WINDOWS) {
-  const { waits, restartAt, active, usageAt, lastActivityAt, deliveryAt, session } = signals;
+  const { waits, awaitingAnswer, restartAt, active, usageAt, lastActivityAt, deliveryAt, session } = signals;
   const recentWork = [usageAt, lastActivityAt, deliveryAt].some((v) => isRecent(v, windows.STATUS_WINDOW_MS, nowMs));
   const warm = [usageAt, lastActivityAt, deliveryAt].some((v) => isRecent(v, windows.SESSION_STALE_MS, nowMs));
-  if (waits) return 'blocked';
+  if (waits || awaitingAnswer) return 'blocked';
   if (isRecent(restartAt, windows.RESTART_WINDOW_MS, nowMs)) return 'restarting';
   if (active || recentWork) return 'working';
   if (session && session.state === 'active' && (isRecent(session.updatedAt, windows.READY_WINDOW_MS, nowMs) || warm)) return 'ready';
@@ -80,13 +80,32 @@ export function readAgentPhases(dbPath, nowMs = Date.now(), windows = PHASE_WIND
       // ADR 0001 ressalva: active_turn_id alone can desync from the turn it
       // points to (observed after a manual OpenBot restart, via an orphaned
       // delivery), so it's validated jointly with projection_turns.status.
-      const active =
-        scalar(
-          `SELECT COUNT(*) AS v FROM projection_threads t
+      // Among those running threads, one whose last message is a pending
+      // question (ADR 0001, "Sinal de pergunta pendente") never counts
+      // toward `active`/working — fresh or expired, it's stuck on a human
+      // answer, not doing work.
+      const runningThreads = db
+        .prepare(
+          `SELECT t.thread_id AS threadId FROM projection_threads t
            JOIN projection_turns tu ON tu.turn_id = t.active_turn_id
            WHERE t.agent_id = ? AND t.active_turn_id IS NOT NULL AND tu.status = 'running'`,
-          aid,
-        ) > 0;
+        )
+        .all(aid);
+      const lastMessageOf = (threadId) =>
+        db
+          .prepare('SELECT item_type AS itemType, created_at AS createdAt FROM projection_thread_messages WHERE thread_id = ? ORDER BY ordinal DESC LIMIT 1')
+          .get(threadId);
+      let active = false;
+      let awaitingAnswerAt = null;
+      for (const { threadId } of runningThreads) {
+        const lastMessage = lastMessageOf(threadId);
+        if (lastMessage?.itemType === 'question_prompt') {
+          if (!awaitingAnswerAt || lastMessage.createdAt > awaitingAnswerAt) awaitingAnswerAt = lastMessage.createdAt;
+        } else {
+          active = true;
+        }
+      }
+      const awaitingAnswer = isRecent(awaitingAnswerAt, windows.STATUS_WINDOW_MS, nowMs);
       const sessionRow = db
         .prepare(
           `SELECT s.state AS state, s.updated_at AS updatedAt FROM projection_provider_sessions s
@@ -94,7 +113,7 @@ export function readAgentPhases(dbPath, nowMs = Date.now(), windows = PHASE_WIND
            WHERE t.agent_id = ? ORDER BY s.last_event_sequence DESC LIMIT 1`,
         )
         .get(aid);
-      const phase = derivePhase({ waits, restartAt, active, usageAt, lastActivityAt, deliveryAt, session: sessionRow }, nowMs, windows);
+      const phase = derivePhase({ waits, awaitingAnswer, restartAt, active, usageAt, lastActivityAt, deliveryAt, session: sessionRow }, nowMs, windows);
       return { name, phase };
     });
   } finally {

@@ -15,6 +15,7 @@ export function buildFixtureDb(path, agents) {
     CREATE TABLE projection_deliveries (recipient_agent_id TEXT, status TEXT, created_at TEXT);
     CREATE TABLE agent_waits (agent_id TEXT, woken_at TEXT);
     CREATE TABLE projection_provider_sessions (thread_id TEXT, state TEXT, updated_at TEXT, last_event_sequence INTEGER);
+    CREATE TABLE projection_thread_messages (thread_id TEXT, ordinal INTEGER, item_type TEXT, created_at TEXT);
   `);
 
   const insertAgent = db.prepare('INSERT INTO projection_agents (agent_id, sort_order, agent_json) VALUES (?, ?, ?)');
@@ -25,6 +26,7 @@ export function buildFixtureDb(path, agents) {
   const insertWait = db.prepare('INSERT INTO agent_waits (agent_id, woken_at) VALUES (?, ?)');
   const insertSession = db.prepare('INSERT INTO projection_provider_sessions (thread_id, state, updated_at, last_event_sequence) VALUES (?, ?, ?, ?)');
   const insertUsage = db.prepare('INSERT INTO agent_usage_activity (agent_id, occurred_at) VALUES (?, ?)');
+  const insertMessage = db.prepare('INSERT INTO projection_thread_messages (thread_id, ordinal, item_type, created_at) VALUES (?, ?, ?, ?)');
 
   agents.forEach((agent, i) => {
     const agentId = agent.agentId || `agent-${i}`;
@@ -38,6 +40,7 @@ export function buildFixtureDb(path, agents) {
     if (agent.deliveryAt) insertDelivery.run(agentId, 'completed', agent.deliveryAt);
     if (agent.usageAt) insertUsage.run(agentId, agent.usageAt);
     if (agent.session) insertSession.run(threadId, agent.session.state, agent.session.updatedAt, agent.session.sequence ?? 1);
+    (agent.messages ?? []).forEach((msg, ordinal) => insertMessage.run(threadId, ordinal, msg.itemType, msg.createdAt));
   });
 
   db.close();

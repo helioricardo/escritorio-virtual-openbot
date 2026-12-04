@@ -39,6 +39,24 @@ Isso supera o balde único "ready" da issue #9: `ready` passa a ser estritamente
 
 O OVO usa só `projection_threads.active_turn_id` como sinal primário de `working`. No incidente do turno travado do Dev (restart manual do OpenBot), DevOps observou esse ponteiro ficar dessincronizado de `projection_turns.status` por causa de uma entrega órfã. A implementação deve validar os dois juntos — `active_turn_id` não nulo **e** o turno referenciado com `status = 'running'` em `projection_turns` — e não confiar no ponteiro isolado, para não repetir essa inconsistência na tela.
 
+## Sinal de pergunta pendente (`awaitingAnswer`, issue #32)
+
+Hélio pediu uma pergunta a um agente (via Bot) e observou, pela interface, que o agente parecia só "parado" — sem nenhum sinal distinto de "esperando resposta sua". Investigação no `openbot.db` mostrou duas ideias óbvias e as duas não se sustentam:
+
+- **`agent_waits`**: é a tabela que já alimenta o sinal `blocked` deste ADR, mas na prática fica vazia nesse cenário — a plataforma não grava linha ali quando o agente está apenas aguardando resposta a uma pergunta dentro do próprio turno; é usada para outro tipo de espera (issue #26, aguardando outro agente).
+- **`question_prompt.resolution`**: não existe. O JSON real do item de mensagem (`projection_thread_messages`) não tem esse campo; qualquer lógica que dependesse dele estaria lendo uma coluna inventada.
+
+Sinal adotado, lendo direto de `projection_thread_messages` (já usada só para listar itens de thread, agora também para status):
+
+- Entre as threads do agente cujo `active_turn_id` aponta para um turno com `status = 'running'` (mesma validação cruzada da ressalva de implementação abaixo), olhar a mensagem de maior `ordinal` (a última) de cada uma.
+- Se essa última mensagem tem `item_type = 'question_prompt'` **e** seu `created_at` está dentro de `STATUS_WINDOW_MS` (10min): sinal `awaitingAnswer` verdadeiro.
+- `awaitingAnswer` tem a mesma prioridade máxima de `waits` em `derivePhase()` — qualquer um dos dois leva a fase para `blocked` (Sala do Hélio).
+
+Decisão explícita de Hélio sobre o caso de a pergunta não ser respondida a tempo: *"Se a pergunta expirou sem resposta, não tratamos ele como aguardo. Se passar o tempo de inatividade, ele volta para o lounge."* Duas consequências na implementação:
+
+1. Uma pergunta pendente **expirada** (`created_at` mais antigo que `STATUS_WINDOW_MS`) não ativa `awaitingAnswer` — o agente não fica preso na Sala do Hélio indefinidamente por uma pergunta velha.
+2. Uma thread presa nesse estado (turno `running` cuja última mensagem é `question_prompt`) **nunca** conta para o sinal `active`/`working`, esteja a pergunta fresca ou expirada — do contrário, ao expirar, o agente reapareceria como "trabalhando" por um turno que na verdade só está esperando uma pessoa. Ao expirar, a fase cai para o que a sessão (`projection_provider_sessions`) indicar: `ready`, `idle` ou `stopped`, igual a qualquer outro agente sem evidência de trabalho.
+
 ## Roteamento de sala (confirmado, issue #17 / PR #19)
 
 Decisão final, diferente da proposta em avaliação quando este ADR foi aberto (ver histórico abaixo): `ready` fica dentro do Lounge, junto com `idle`/`stopped`, não fora dele. Regra implementada e validada fim a fim (QA, PR #19):
