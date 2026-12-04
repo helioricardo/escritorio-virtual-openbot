@@ -22,14 +22,18 @@ Adotar a lógica de derivação de fase do OVO, com as mesmas seis fases, ordem 
 | 5 | `idle` | o agente tem alguma linha de sessão, mesmo que velha | mesma tabela acima |
 | 6 | `stopped` | não tem linha de sessão nenhuma | mesma tabela acima |
 
-Janelas (constantes do OVO, adotadas sem alteração):
+Janelas (constantes do OVO; `STATUS_WINDOW_MS` alterada por decisão explícita de Hélio em 2026-12-04, as demais adotadas sem alteração):
 
 | Constante | Valor | Significado |
 |---|---|---|
-| `STATUS_WINDOW_MS` | 90\_000 (90s) | "está trabalhando agora" |
+| `STATUS_WINDOW_MS` | 600\_000 (10min) — era 90\_000 (90s) | "está trabalhando agora" |
 | `RESTART_WINDOW_MS` | 5 × 60\_000 (5min) | marcador de reinício só importa enquanto recente |
 | `READY_WINDOW_MS` | 10 × 60\_000 (10min) | a sessão precisa ter se movido recentemente |
 | `SESSION_STALE_MS` | 30 × 60\_000 (30min) | teto de graça antes de `ready` decair para `idle` |
+
+### Mudança de `STATUS_WINDOW_MS` (2026-12-04)
+
+Hélio aprovou explicitamente alterar `STATUS_WINDOW_MS` de 90s para 10min, mesmo sabendo que isso afeta o OVO inteiro em produção (todos os agentes da fábrica, não só o escritório voxel), já que a constante é compartilhada pela ponte `ovo-bridge` que serve ambos os produtos. Aplicada em `bridge.py` (`STATUS_WINDOW_S = 600`, usada tanto no cálculo de `recent_work` para a fase `working` quanto na atividade `responded`, que reusava o mesmo valor). Local: `/var/lib/openbot/OpenBot/Agents/agent-4a96e6e9-3552-4cab-8453-5da86cde21e7/ovo-bridge/bridge.py` (serviço `ovo-bridge.service`, roda como processo direto na VM, não em contêiner).
 
 A fase é avaliada do topo para baixo; a primeira condição que casar vence (nunca mais de uma fase simultânea).
 
