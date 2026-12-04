@@ -863,14 +863,25 @@ if (Q.get('demo') === '1') {
       const a = AGENTS.find((x) => x.name === name);
       if (!a) return;
       const local = REAL_TO_LOCAL[status] || 'idle';
-      if (a.walk || a.status === local) return;
+      if (a.walk) return; // em trânsito: o próximo poll reavalia quando chegar
+      if (a.status === local) {
+        // Mesmo balde de status (ex.: o balde de exemplo já era "waiting" e o
+        // real também caiu em "waiting"): não há sala para mudar, mas o texto
+        // da atividade ainda precisa refletir o dado real, não o de exemplo.
+        if (a.act !== REAL_ACT[local]) { a.act = REAL_ACT[local]; renderUI(); }
+        return;
+      }
       moveTo(a, local, REAL_ACT[local]);
     });
     setLive(true);
   }
   async function pollStatus() {
     try {
-      const res = await fetch('/api/status', { cache: 'no-store' });
+      // Caminho relativo à base do documento: um fetch absoluto ('/api/status')
+      // ignora qualquer prefixo de deploy (ex.: /escritorio-dev/pr-19/) e sempre
+      // resolve para a raiz do domínio, causando 404 silencioso (mascarado pelo
+      // catch abaixo) em qualquer ambiente que não sirva a app na raiz.
+      const res = await fetch(new URL('api/status', document.baseURI), { cache: 'no-store' });
       if (res.ok) {
         const data = await res.json();
         if (Array.isArray(data.agents) && data.agents.length) applyRealStatus(data.agents);
