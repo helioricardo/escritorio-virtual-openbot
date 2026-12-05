@@ -184,6 +184,41 @@ export function readAgentPhases(dbPath, nowMs = Date.now(), windows = PHASE_WIND
       // mesa (contribui para "working"), nunca sobrepõe o aguardo de
       // Hélio (waits/awaitingAnswer, checados primeiro em derivePhase()).
       const peerWaiting = peerWaitingViaTask(aid) || peerWaitingViaMessage(aid);
+      // Issue #22: frase real de atividade. Em "aguardando", o texto é a
+      // pergunta pendente (o que o agente espera que Hélio decida), não o
+      // último commentary — mais útil, e já é o mesmo question_prompt sem
+      // resolution usado para awaitingAnswer acima. Em "ativo", é o último
+      // commentary (a linha curta que a própria convenção de estilo do
+      // OpenBot pede antes de uma ferramenta) da MESMA thread em execução
+      // usada para calcular `active`. Sem um ou outro, fica null (o front
+      // cai no texto genérico atual).
+      let activityText = null, activityTextAt = null;
+      if (awaitingAnswer) {
+        const row = db
+          .prepare(
+            `SELECT json_extract(m.message_json, '$.questionPrompt.questions[0].question') AS question, m.created_at AS createdAt
+             FROM projection_thread_messages m JOIN projection_threads t ON t.thread_id = m.thread_id
+             WHERE t.agent_id = ? AND m.item_type = 'question_prompt' AND json_extract(m.message_json, '$.questionPrompt.resolution') IS NULL
+             ORDER BY m.created_at DESC LIMIT 1`,
+          )
+          .get(aid);
+        if (row?.question) { activityText = row.question; activityTextAt = row.createdAt; }
+      } else {
+        for (const { threadId } of runningThreads) {
+          const row = db
+            .prepare(
+              `SELECT json_extract(message_json, '$.text') AS text, created_at AS createdAt
+               FROM projection_thread_messages WHERE thread_id = ? AND item_type = 'commentary'
+               ORDER BY created_at DESC LIMIT 1`,
+            )
+            .get(threadId);
+          if (row?.text && (!activityTextAt || row.createdAt > activityTextAt)) { activityText = row.text; activityTextAt = row.createdAt; }
+        }
+      }
+      // Frescor para a cor do ícone (issue #22, parte 3): reaproveita os
+      // mesmos sinais já usados para "evidência recente de trabalho", sem
+      // nenhuma janela nova.
+      const activityAt = [usageAt, lastActivityAt, deliveryAt].filter(Boolean).sort().at(-1) ?? null;
       const sessionRow = db
         .prepare(
           `SELECT s.state AS state, s.updated_at AS updatedAt FROM projection_provider_sessions s
@@ -196,7 +231,7 @@ export function readAgentPhases(dbPath, nowMs = Date.now(), windows = PHASE_WIND
         nowMs,
         windows,
       );
-      return { name, phase, avatarHue, avatarColor };
+      return { name, phase, avatarHue, avatarColor, activityText, activityAt };
     });
   } finally {
     db.close();
@@ -214,6 +249,8 @@ export function computeStatuses(bridgeAgents, officeNames = OFFICE_NAMES) {
       status: PHASE_TO_STATUS[agent?.phase] || 'unknown',
       avatarHue: agent?.avatarHue ?? null,
       avatarColor: agent?.avatarColor ?? null,
+      activityText: agent?.activityText ?? null,
+      activityAt: agent?.activityAt ?? null,
     };
   });
 }
