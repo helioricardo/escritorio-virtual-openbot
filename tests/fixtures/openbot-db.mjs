@@ -49,9 +49,16 @@ export function buildFixtureDb(path, agents, extra = {}) {
     if (agent.deliveryAt) insertDelivery.run(null, agentId, 'completed', agent.deliveryAt);
     if (agent.usageAt) insertUsage.run(agentId, agent.usageAt);
     if (agent.session) insertSession.run(threadId, agent.session.state, agent.session.updatedAt, agent.session.sequence ?? 1);
-    (agent.messages ?? []).forEach((msg, ordinal) =>
-      insertMessage.run(threadId, ordinal, msg.itemType, msg.createdAt, JSON.stringify({ questionPrompt: { resolution: msg.resolution ?? null } })),
-    );
+    // Issue #22: commentary (texto livre, item.text) e question_prompt (texto
+    // da pergunta em questionPrompt.questions[0].question, além da resolution
+    // já usada desde a #32).
+    (agent.messages ?? []).forEach((msg, ordinal) => {
+      const messageJson =
+        msg.itemType === 'commentary'
+          ? { text: msg.text ?? '' }
+          : { questionPrompt: { resolution: msg.resolution ?? null, questions: [{ question: msg.question ?? '' }] } };
+      insertMessage.run(threadId, ordinal, msg.itemType, msg.createdAt, JSON.stringify(messageJson));
+    });
   });
 
   // Issue #26, sinal 1 (delegação por canal): cada tarefa do canal

@@ -5,42 +5,44 @@ import { join } from 'node:path';
 import { computeStatuses, readAgentPhases } from '../server/status-server.mjs';
 import { buildFixtureDb } from './fixtures/openbot-db.mjs';
 
+const NULLABLE = { avatarHue: null, avatarColor: null, activityText: null, activityAt: null };
+
 test('fase "working" vira status "working"', () => {
   const [status] = computeStatuses([{ name: 'Dev', phase: 'working' }], ['Dev']);
-  expect(status).toEqual({ name: 'Dev', status: 'working', avatarHue: null, avatarColor: null });
+  expect(status).toEqual({ name: 'Dev', status: 'working', ...NULLABLE });
 });
 
 test('fases "blocked" e "restarting" viram "queued"', () => {
   expect(computeStatuses([{ name: 'Tech', phase: 'blocked' }], ['Tech'])).toEqual([
-    { name: 'Tech', status: 'queued', avatarHue: null, avatarColor: null },
+    { name: 'Tech', status: 'queued', ...NULLABLE },
   ]);
   expect(computeStatuses([{ name: 'QA', phase: 'restarting' }], ['QA'])).toEqual([
-    { name: 'QA', status: 'queued', avatarHue: null, avatarColor: null },
+    { name: 'QA', status: 'queued', ...NULLABLE },
   ]);
 });
 
 test('fases "ready" e "idle" viram "ready"', () => {
   expect(computeStatuses([{ name: 'Design', phase: 'ready' }], ['Design'])).toEqual([
-    { name: 'Design', status: 'ready', avatarHue: null, avatarColor: null },
+    { name: 'Design', status: 'ready', ...NULLABLE },
   ]);
   expect(computeStatuses([{ name: 'Bot', phase: 'idle' }], ['Bot'])).toEqual([
-    { name: 'Bot', status: 'ready', avatarHue: null, avatarColor: null },
+    { name: 'Bot', status: 'ready', ...NULLABLE },
   ]);
 });
 
 test('fase "stopped" vira "unknown"', () => {
   const [status] = computeStatuses([{ name: 'Domus', phase: 'stopped' }], ['Domus']);
-  expect(status).toEqual({ name: 'Domus', status: 'unknown', avatarHue: null, avatarColor: null });
+  expect(status).toEqual({ name: 'Domus', status: 'unknown', ...NULLABLE });
 });
 
 test('agente ausente na resposta do bridge é "unknown"', () => {
   const [status] = computeStatuses([], ['Fantasma']);
-  expect(status).toEqual({ name: 'Fantasma', status: 'unknown', avatarHue: null, avatarColor: null });
+  expect(status).toEqual({ name: 'Fantasma', status: 'unknown', ...NULLABLE });
 });
 
 test('fase desconhecida/inesperada cai em "unknown" em vez de quebrar', () => {
   const [status] = computeStatuses([{ name: 'Curador Digital', phase: 'algo-novo' }], ['Curador Digital']);
-  expect(status).toEqual({ name: 'Curador Digital', status: 'unknown', avatarHue: null, avatarColor: null });
+  expect(status).toEqual({ name: 'Curador Digital', status: 'unknown', ...NULLABLE });
 });
 
 test('mapeia a lista inteira na ordem dos nomes do escritório, ignorando agentes extras do bridge', () => {
@@ -51,8 +53,8 @@ test('mapeia a lista inteira na ordem dos nomes do escritório, ignorando agente
   ];
   const result = computeStatuses(bridgeAgents, ['Financeiro', 'DevOps']);
   expect(result).toEqual([
-    { name: 'Financeiro', status: 'ready', avatarHue: null, avatarColor: null },
-    { name: 'DevOps', status: 'working', avatarHue: null, avatarColor: null },
+    { name: 'Financeiro', status: 'ready', ...NULLABLE },
+    { name: 'DevOps', status: 'working', ...NULLABLE },
   ]);
 });
 
@@ -60,12 +62,12 @@ test('mapeia a lista inteira na ordem dos nomes do escritório, ignorando agente
 // com avatarColor vencendo avatarHue quando ambos existem (igual à regra do OpenBot).
 test('computeStatuses repassa avatarHue e avatarColor crus do agente (avatarColor presente)', () => {
   const [status] = computeStatuses([{ name: 'DevOps', phase: 'working', avatarHue: 0, avatarColor: '#a8324e' }], ['DevOps']);
-  expect(status).toEqual({ name: 'DevOps', status: 'working', avatarHue: 0, avatarColor: '#a8324e' });
+  expect(status).toEqual({ name: 'DevOps', status: 'working', avatarHue: 0, avatarColor: '#a8324e', activityText: null, activityAt: null });
 });
 
 test('computeStatuses repassa avatarHue sem avatarColor', () => {
   const [status] = computeStatuses([{ name: 'WhatsApp Orchestrator', phase: 'working', avatarHue: 150, avatarColor: null }], ['WhatsApp Orchestrator']);
-  expect(status).toEqual({ name: 'WhatsApp Orchestrator', status: 'working', avatarHue: 150, avatarColor: null });
+  expect(status).toEqual({ name: 'WhatsApp Orchestrator', status: 'working', avatarHue: 150, avatarColor: null, activityText: null, activityAt: null });
 });
 
 // readAgentPhases(): derivação das 6 fases (ADR 0001/0002) lendo direto de
@@ -349,10 +351,10 @@ test.describe('readAgentPhases (leitura direta do openbot.db)', () => {
     const dbPath = join(dir, 'fixture.db');
     buildFixtureDb(dbPath, [{ name: 'Dev', activeTurnId: 'turn-1' }]);
     const agents = readAgentPhases(dbPath, NOW);
-    expect(agents).toEqual([{ name: 'Dev', phase: 'working', avatarHue: null, avatarColor: null }]);
+    expect(agents).toEqual([{ name: 'Dev', phase: 'working', avatarHue: null, avatarColor: null, activityText: null, activityAt: null }]);
     expect(computeStatuses(agents, ['Dev', 'Fantasma'])).toEqual([
-      { name: 'Dev', status: 'working', avatarHue: null, avatarColor: null },
-      { name: 'Fantasma', status: 'unknown', avatarHue: null, avatarColor: null },
+      { name: 'Dev', status: 'working', avatarHue: null, avatarColor: null, activityText: null, activityAt: null },
+      { name: 'Fantasma', status: 'unknown', avatarHue: null, avatarColor: null, activityText: null, activityAt: null },
     ]);
   });
 
@@ -361,13 +363,90 @@ test.describe('readAgentPhases (leitura direta do openbot.db)', () => {
     const dbPath = join(dir, 'fixture.db');
     buildFixtureDb(dbPath, [{ name: 'Dev', activeTurnId: 'turn-1', avatarHue: 0, avatarColor: '#a8324e' }]);
     const [agent] = readAgentPhases(dbPath, NOW);
-    expect(agent).toEqual({ name: 'Dev', phase: 'working', avatarHue: 0, avatarColor: '#a8324e' });
+    expect(agent).toEqual({ name: 'Dev', phase: 'working', avatarHue: 0, avatarColor: '#a8324e', activityText: null, activityAt: null });
   });
 
   test('readAgentPhases devolve avatarHue e avatarColor null quando o agente não os tem', () => {
     const dbPath = join(dir, 'fixture.db');
     buildFixtureDb(dbPath, [{ name: 'Dev', activeTurnId: 'turn-1' }]);
     const [agent] = readAgentPhases(dbPath, NOW);
-    expect(agent).toEqual({ name: 'Dev', phase: 'working', avatarHue: null, avatarColor: null });
+    expect(agent).toEqual({ name: 'Dev', phase: 'working', avatarHue: null, avatarColor: null, activityText: null, activityAt: null });
+  });
+
+  // Issue #22: frase real de atividade (activityText) e timestamp de frescor (activityAt).
+  test('"ativo": activityText é o último commentary da thread em execução', () => {
+    const dbPath = join(dir, 'fixture.db');
+    buildFixtureDb(dbPath, [
+      {
+        name: 'Dev',
+        activeTurnId: 'turn-1',
+        messages: [
+          { itemType: 'commentary', createdAt: iso(5 * 60_000), text: 'Vou investigar o schema primeiro.' },
+          { itemType: 'commentary', createdAt: iso(60_000), text: 'Rodando os testes antes do commit.' },
+        ],
+      },
+    ]);
+    const [agent] = readAgentPhases(dbPath, NOW);
+    expect(agent.activityText).toBe('Rodando os testes antes do commit.'); // o mais recente, não o primeiro
+  });
+
+  test('"ativo": sem nenhum commentary, activityText fica null (front cai no fallback)', () => {
+    expect(readAgentPhases((() => { const p = join(dir, 'fixture.db'); buildFixtureDb(p, [{ name: 'Dev', activeTurnId: 'turn-1' }]); return p; })(), NOW)[0].activityText).toBe(null);
+  });
+
+  test('"ativo": commentary com texto vazio ("") conta como ausente, igual a não ter nenhum', () => {
+    const dbPath = join(dir, 'fixture.db');
+    buildFixtureDb(dbPath, [{ name: 'Dev', activeTurnId: 'turn-1', messages: [{ itemType: 'commentary', createdAt: iso(60_000), text: '' }] }]);
+    expect(readAgentPhases(dbPath, NOW)[0].activityText).toBe(null);
+  });
+
+  test('"aguardando": activityText é o texto da pergunta pendente (questionPrompt.questions[0].question), não o commentary', () => {
+    const dbPath = join(dir, 'fixture.db');
+    buildFixtureDb(dbPath, [
+      {
+        name: 'Dev',
+        activeTurnId: 'turn-1',
+        messages: [
+          { itemType: 'commentary', createdAt: iso(5 * 60_000), text: 'Rodando os testes antes do commit.' },
+          { itemType: 'question_prompt', createdAt: iso(60_000), question: 'Posso apagar a branch antiga?' },
+        ],
+      },
+    ]);
+    const [agent] = readAgentPhases(dbPath, NOW);
+    expect(agent.phase).toBe('blocked');
+    expect(agent.activityText).toBe('Posso apagar a branch antiga?');
+  });
+
+  test('"aguardando": pergunta já resolvida (resolution preenchida) não entra como activityText', () => {
+    const dbPath = join(dir, 'fixture.db');
+    buildFixtureDb(dbPath, [
+      {
+        name: 'Dev',
+        activeTurnId: 'turn-1',
+        turnStatus: 'completed',
+        messages: [{ itemType: 'question_prompt', createdAt: iso(60_000), question: 'Já respondida?', resolution: { status: 'answered' } }],
+      },
+    ]);
+    const [agent] = readAgentPhases(dbPath, NOW);
+    expect(agent.phase).not.toBe('blocked');
+    expect(agent.activityText).toBe(null);
+  });
+
+  test('activityAt é o mais recente entre usageAt/lastActivityAt/deliveryAt (mesmos sinais de "evidência recente")', () => {
+    const dbPath = join(dir, 'fixture.db');
+    buildFixtureDb(dbPath, [{ name: 'Dev', activeTurnId: 'turn-1', usageAt: iso(8 * 60_000), lastActivityAt: iso(60_000), deliveryAt: iso(5 * 60_000) }]);
+    const [agent] = readAgentPhases(dbPath, NOW);
+    expect(agent.activityAt).toBe(iso(60_000)); // o mais recente dos três
+  });
+
+  test('activityAt é null quando nenhum dos três sinais existe', () => {
+    const dbPath = join(dir, 'fixture.db');
+    buildFixtureDb(dbPath, [{ name: 'Dev', activeTurnId: 'turn-1' }]);
+    expect(readAgentPhases(dbPath, NOW)[0].activityAt).toBe(null);
+  });
+
+  test('computeStatuses repassa activityText e activityAt crus', () => {
+    const [status] = computeStatuses([{ name: 'Dev', phase: 'working', activityText: 'Rodando os testes.', activityAt: iso(60_000) }], ['Dev']);
+    expect(status).toEqual({ name: 'Dev', status: 'working', avatarHue: null, avatarColor: null, activityText: 'Rodando os testes.', activityAt: iso(60_000) });
   });
 });

@@ -559,6 +559,45 @@ function applyAvatarColor(a, avatarHue, avatarColor) {
   }
 }
 
+// ---------- issue #22: frase real de atividade e frescor do ícone ----------
+// activityText/activityAt chegam de /api/status (server/status-server.mjs:
+// último commentary da thread ativa, ou a pergunta pendente em "aguardando"),
+// independentes de status/sala — atualizados a cada poll, como a cor (#41).
+function applyActivityText(a, text, at) {
+  a.activityText = text || null;
+  a.activityAt = at || null;
+}
+// Texto efetivo pros dois lugares que mostram a frase (cena e rodapé): o
+// real quando existe, senão o texto genérico (fallback) já usado em a.act.
+// Só se aplica a "ativo" e "aguardando" — "sem tarefa" nunca mostra frase.
+function effectiveText(a) {
+  if (a.status === 'idle') return null;
+  return a.activityText || a.act || null;
+}
+function truncate(text, max) {
+  return !text || text.length <= max ? text : text.slice(0, max - 1).trimEnd() + '…';
+}
+// Frescor do ícone (issue #22, parte 3): no estado "ativo", o ponto de
+// status vai da cor real do agente (#41) quando a atividade é muito
+// recente, até perto da cor de "sem tarefa" quando "ativo" há um tempo sem
+// nada novo — sem janela nova, reaproveita o mesmo activityAt. Os outros
+// estados continuam com a cor fixa de sempre (STATUS[st].c).
+// 10min, igual ao STATUS_WINDOW_MS de server/status-server.mjs (ADR 0002) —
+// mesmo valor, repetido aqui porque o bundle do front não importa o módulo
+// do servidor (Node/better-sqlite3).
+const ACTIVITY_FRESH_MS = 600_000;
+function lerpColor(hexA, hexB, t) {
+  const comp = (hex, i) => parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16);
+  const mix = (i) => Math.round(comp(hexA, i) + (comp(hexB, i) - comp(hexA, i)) * t).toString(16).padStart(2, '0');
+  return `#${mix(0)}${mix(1)}${mix(2)}`;
+}
+function activityIconColor(a, st) {
+  if (st !== 'working') return STATUS[st].c;
+  if (!a.activityAt) return STATUS.idle.c; // sem evidência de frescor: trata como apagado
+  const t = Math.min(1, Math.max(0, (Date.now() - Date.parse(a.activityAt)) / ACTIVITY_FRESH_MS));
+  return lerpColor(a.p.shirt, STATUS.idle.c, t);
+}
+
 // ---------- agentes (aparência, status e atividades: EXEMPLOS) ----------
 const STATUS = { working: { label: 'Trabalhando', c: '#1f9e94' }, waiting: { label: 'Precisa de você', c: '#e08a2c' }, idle: { label: 'Sem tarefa', c: '#8a93a0' }, walking: { label: 'A caminho', c: '#5b7bd5' } };
 const AGENTS = [
@@ -879,13 +918,19 @@ function labelContent(a) {
   a.tag.hidden = !a.walk && !!a.seat.overflow;
   const st = a.walk ? 'walking' : a.status;
   const act = a.tag.querySelector('.act');
-  act.textContent = a.walk ? `A caminho: ${a.walk.dest}` : a.status === 'idle' ? '' : a.act;
+  act.textContent = a.walk ? `A caminho: ${a.walk.dest}` : truncate(effectiveText(a), 60) || '';
   act.style.setProperty('--c', STATUS[st].c);
-  a.tag.querySelector('.dot').style.setProperty('--c', STATUS[st].c);
+  a.tag.querySelector('.dot').style.setProperty('--c', activityIconColor(a, st));
   a.tag.querySelector('.pill').setAttribute('aria-label', `Abrir conversa com ${a.name} — ${STATUS[st].label}`);
   a.tag.classList.toggle('dim', filter !== 'all' && a.status !== filter);
   a.tag.classList.toggle('waiting', !a.walk && a.status === 'waiting');
   a.tag.classList.toggle('walking', !!a.walk);
+  // Issue #22: no estado "ativo", a frase (.act) fica oculta por padrão —
+  // só aparece com mouseover (.hovered, via pointermove no avatar 3D ou
+  // :hover no CSS sobre a própria pílula) ou clique no agente (.selected,
+  // chatAgent === a). "Aguardando"/"a caminho" (.waiting/.walking) sempre
+  // mostram, sem precisar de hover — classes já tratadas acima.
+  a.tag.classList.toggle('selected', chatAgent === a);
 }
 
 // ---------- painéis ----------
@@ -935,7 +980,10 @@ function renderUI() {
     b.setAttribute('aria-label', `${a.name}, ${STATUS[st].label}, ${where(a)}. Abrir conversa`);
     b.innerHTML = `<span class="av">${avatar(a.p)}</span><b></b><small class="a"><span class="st" style="--c:${STATUS[st].c}">${STATUS[st].label}</span><span class="t"></span></small><small class="w"></small>${st === 'working' || st === 'walking' ? '<span class="bar"><i></i></span>' : ''}`;
     b.querySelector('b').textContent = a.name; b.title = a.name;
-    b.querySelector('.a .t').textContent = a.walk ? `A caminho: ${a.walk.dest}` : a.status === 'idle' ? 'Sem tarefa no momento' : a.act;
+    // Issue #22: no rodapé a frase (real ou fallback) aparece sempre que
+    // possível, sem o ocultamento de hover da cena — truncada, com o texto
+    // completo disponível no popup de conversa ao clicar (chatHeader()).
+    b.querySelector('.a .t').textContent = a.walk ? `A caminho: ${a.walk.dest}` : a.status === 'idle' ? 'Sem tarefa no momento' : truncate(effectiveText(a), 70);
     b.querySelector('.w').textContent = `${a.role} · ${where(a)}`;
     b.onclick = () => openChat(a, true);
     cards.append(b);
@@ -966,8 +1014,11 @@ let chatAgent = null;
 function chatHeader(a) {
   const st = a.walk ? 'walking' : a.status;
   el('chat-av').innerHTML = avatar(a.p); el('chat-name').textContent = a.name; el('chat-role').textContent = a.role;
-  el('chat-status').innerHTML = `<i class="dot" style="--c:${STATUS[st].c}"></i>`;
-  el('chat-status').append(`${STATUS[st].label}${a.status === 'idle' && !a.walk ? ' — pronto para ajudar' : a.act ? ' — ' + (a.walk ? `a caminho: ${a.walk.dest}` : a.act) : ''}`);
+  el('chat-status').innerHTML = `<i class="dot" style="--c:${activityIconColor(a, st)}"></i>`;
+  // Issue #22: o popup mostra o texto completo (sem truncar) — é o destino
+  // do clique no agente (cena) ou no card (rodapé) quando a frase é longa.
+  const text = a.walk ? `a caminho: ${a.walk.dest}` : effectiveText(a);
+  el('chat-status').append(`${STATUS[st].label}${a.status === 'idle' && !a.walk ? ' — pronto para ajudar' : text ? ' — ' + text : ''}`);
 }
 // Clique em agente: conversa já aberta para ele fica como está; sem conversa aberta, abre minimizada;
 // aberta para outro agente, troca de agente mantendo o estado (minimizada ou não). expand: só para capturas por parâmetro.
@@ -1043,10 +1094,11 @@ if (Q.get('demo') === '1') {
   function applyRealStatus(list) {
     const isFirstLoad = !firstRealApplied;
     // Um agente com problema não pode travar a atualização dos demais (issue #38).
-    list.forEach(({ name, status, avatarHue, avatarColor }) => { try {
+    list.forEach(({ name, status, avatarHue, avatarColor, activityText, activityAt }) => { try {
       const a = AGENTS.find((x) => x.name === name);
       if (!a) return;
       applyAvatarColor(a, avatarHue, avatarColor); // issue #41: independente da posição/sala
+      applyActivityText(a, activityText, activityAt); // issue #22: idem
       const local = REAL_TO_LOCAL[status] || 'idle';
       if (a.walk) return; // em trânsito: o próximo poll reavalia quando chegar
       if (a.status === local) {
@@ -1108,7 +1160,21 @@ function hit(e) { ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerH
 function hitRoom() { const h = ray.intersectObjects(roomLabels, false)[0]; return h && h.object.userData.room; }
 renderer.domElement.addEventListener('pointerdown', (e) => (down = [e.clientX, e.clientY]));
 renderer.domElement.addEventListener('pointerup', (e) => { if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 6) { const a = hit(e); if (a) openChat(a, true); else { const r = hitRoom(); if (r) focusRoom(r, 650); } } down = null; });
-renderer.domElement.addEventListener('pointermove', (e) => { if (!down) renderer.domElement.style.cursor = hit(e) || hitRoom() ? 'pointer' : ''; });
+// Issue #22: mouseover no avatar 3D revela a frase de atividade (.hovered),
+// igual ao mouseover na própria pílula do rótulo (CSS :hover, src/style.css).
+let hoveredAgent = null;
+function setHovered(a) {
+  if (a === hoveredAgent) return;
+  hoveredAgent?.tag.classList.remove('hovered');
+  hoveredAgent = a || null;
+  hoveredAgent?.tag.classList.add('hovered');
+}
+renderer.domElement.addEventListener('pointermove', (e) => {
+  if (down) return;
+  const a = hit(e);
+  renderer.domElement.style.cursor = a || hitRoom() ? 'pointer' : '';
+  setHovered(a);
+});
 
 const clock = () => (el('clock').textContent = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }));
 clock(); setInterval(clock, 10000);
