@@ -826,9 +826,17 @@ function stepTween(now) {
   camera.zoom = tw.a.z + (tw.b.z - tw.a.z) * e; camera.updateProjectionMatrix();
   if (k >= 1) tw = null;
 }
-const overview = (ms) => frame(X0, X1, Z0, Z1, { ms, h: mode === '3d' ? 3.6 : 0.6 }); // em 3D reserva altura para os rótulos da fileira do fundo
-function focusRoom(id, ms) { const r = ROOMS[id]; frame(r.x[0], r.x[1], r.z[0], r.z[1], { ms, h: mode === '3d' ? 2.7 : 0.4 }); } // altura da parede, para o quadro e as paredes caberem
+function overview(ms) {
+  stopFollow();
+  frame(X0, X1, Z0, Z1, { ms, h: mode === '3d' ? 3.6 : 0.6 });
+}
+function focusRoom(id, ms) {
+  stopFollow();
+  const r = ROOMS[id];
+  frame(r.x[0], r.x[1], r.z[0], r.z[1], { ms, h: mode === '3d' ? 2.7 : 0.4 });
+}
 function focusAgent(a) {
+  if (followedAgent) return; // abrir uma conversa não altera o enquadramento do seguimento
   const p = (a.walk ? a.stand.g : a.sit.g).position;
   frame(p.x - 3.4, p.x + 3.4, p.z - 2.6, p.z + 2.6, { maxZoom: 2.6 });
 }
@@ -843,22 +851,26 @@ let followedAgent = null, followPos = null;
 function agentPos(a) { return (a.walk ? a.stand.g : a.sit.g).position; }
 function startFollow(a) {
   followedAgent = a; followPos = agentPos(a).clone();
+  setFollowSelected(a, true);
   const room = ROOMS[a.walk ? a.walk.to.room : a.seat.room], p = followPos;
   const w = (room.x[1] - room.x[0]) / 2, d = (room.z[1] - room.z[0]) / 2;
   frame(p.x - w, p.x + w, p.z - d, p.z + d, { h: mode === '3d' ? 2.7 : 0.4 });
 }
-function stopFollow() { followedAgent = null; followPos = null; }
-function toggleFollow(a) { if (followedAgent === a) stopFollow(); else startFollow(a); }
-// Clique no agente na cena (pílula ou avatar): abre o chat e alterna o
-// seguimento, sempre as duas coisas juntas (o popup é independente do modo
-// seguir depois disso, mas o clique que liga o seguimento é o mesmo clique
-// que abre o chat). Ao LIGAR o seguimento, pula o focusAgent() de sempre do
-// openChat (zoom mais fechado, por rAF) pra não competir com o enquadramento
-// de nível de sala do próprio startFollow() no mesmo clique.
-function selectAgentInScene(a) {
-  const willFollow = followedAgent !== a;
-  openChat(a, !willFollow);
-  toggleFollow(a);
+function setFollowSelected(a, selected) {
+  a.tag.classList.toggle('selected', selected);
+  a.tag.querySelector('.pill').setAttribute('aria-pressed', String(selected));
+}
+function stopFollow() {
+  if (!followedAgent) return;
+  setFollowSelected(followedAgent, false);
+  followedAgent = null;
+  followPos = null;
+  tw = null;
+}
+function toggleFollow(a) {
+  const wasFollowing = followedAgent === a;
+  stopFollow();
+  if (!wasFollowing) startFollow(a);
 }
 function updateFollow() {
   if (!followedAgent || tw) return; // deixa a transição inicial terminar antes de passar a só acompanhar
@@ -890,7 +902,8 @@ AGENTS.forEach((a) => {
   a.tag = document.createElement('div'); a.tag.className = 'tag';
   a.tag.innerHTML = '<span class="act"></span><button class="pill"><i class="dot"></i><span></span></button>';
   a.tag.querySelector('.pill span').textContent = a.name;
-  a.tag.querySelector('.pill').onclick = () => selectAgentInScene(a);
+  a.tag.querySelector('.pill').onclick = () => toggleFollow(a);
+  setFollowSelected(a, false);
   labels.append(a.tag);
 });
 // Selo "+N" (issue #38): agentes além das posições em pé ficam ocultos e são
@@ -958,16 +971,15 @@ function labelContent(a) {
   act.textContent = a.walk ? `A caminho: ${a.walk.dest}` : truncate(effectiveText(a), 60) || '';
   act.style.setProperty('--c', STATUS[st].c);
   a.tag.querySelector('.dot').style.setProperty('--c', activityIconColor(a, st));
-  a.tag.querySelector('.pill').setAttribute('aria-label', `Abrir conversa com ${a.name} — ${STATUS[st].label}`);
+  a.tag.querySelector('.pill').setAttribute('aria-label', `Seguir ${a.name} — ${STATUS[st].label}`);
   a.tag.classList.toggle('dim', filter !== 'all' && a.status !== filter);
   a.tag.classList.toggle('waiting', !a.walk && a.status === 'waiting');
   a.tag.classList.toggle('walking', !!a.walk);
   // Issue #22: no estado "ativo", a frase (.act) fica oculta por padrão —
   // só aparece com mouseover (.hovered, via pointermove no avatar 3D ou
-  // :hover no CSS sobre a própria pílula) ou clique no agente (.selected,
-  // chatAgent === a). "Aguardando"/"a caminho" (.waiting/.walking) sempre
+  // :hover no CSS sobre a própria pílula) ou seleção na cena (.selected).
+  // "Aguardando"/"a caminho" (.waiting/.walking) sempre
   // mostram, sem precisar de hover — classes já tratadas acima.
-  a.tag.classList.toggle('selected', chatAgent === a);
 }
 
 // ---------- painéis ----------
@@ -991,7 +1003,7 @@ function renderUI() {
     const box = document.createElement('div'); box.className = 'room';
     const extra = roomDesks.length ? `${free} ${free === 1 ? 'mesa livre' : 'mesas livres'}` : r.note;
     box.innerHTML = `<button class="room-h" style="--c:${r.c}"><i></i><b>${r.name}</b><small>${here.length} agora · ${extra}</small></button>`;
-    box.querySelector('.room-h').onclick = () => { stopFollow(); focusRoom(id, 650); }; // issue #53: focar uma sala é outra interação de câmera
+    box.querySelector('.room-h').onclick = () => focusRoom(id, 650);
     here.forEach((a) => box.append(agentRow(a)));
     if (!here.length) { const e = document.createElement('div'); e.className = 'empty-row'; e.textContent = id === 'helio' ? 'Ninguém aguardando você' : id === 'lounge' ? 'Ninguém sem tarefa' : 'Ninguém na sala agora'; box.append(e); }
     list.append(box);
@@ -1053,7 +1065,7 @@ function chatHeader(a) {
   el('chat-av').innerHTML = avatar(a.p); el('chat-name').textContent = a.name; el('chat-role').textContent = a.role;
   el('chat-status').innerHTML = `<i class="dot" style="--c:${activityIconColor(a, st)}"></i>`;
   // Issue #22: o popup mostra o texto completo (sem truncar) — é o destino
-  // do clique no agente (cena) ou no card (rodapé) quando a frase é longa.
+  // da conversa aberta no painel ou no rodapé quando a frase é longa.
   const text = a.walk ? `a caminho: ${a.walk.dest}` : effectiveText(a);
   el('chat-status').append(`${STATUS[st].label}${a.status === 'idle' && !a.walk ? ' — pronto para ajudar' : text ? ' — ' + text : ''}`);
 }
@@ -1078,7 +1090,14 @@ function openChat(a, focus, expand = false) {
   if (focus) requestAnimationFrame(() => focusAgent(a));
 }
 el('chat-close').onclick = () => { el('p-chat').hidden = true; chatAgent = null; document.body.classList.remove('chat-open'); renderUI(); };
-addEventListener('keydown', (e) => { if (e.key !== 'Escape') return; if (!el('p-chat').hidden) el('chat-close').click(); stopFollow(); /* issue #53 */ });
+addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    if (followedAgent) stopFollow();
+    else if (!el('p-chat').hidden) el('chat-close').click();
+  } else if (e.defaultPrevented && e.code.startsWith('Arrow') && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+    stopFollow(); // o OrbitControls já aplicou o pan de teclado
+  }
+});
 document.querySelectorAll('.min').forEach((b) => (b.onclick = () => {
   const p = el(b.dataset.min), min = !p.classList.toggle('is-min');
   b.textContent = min ? '–' : '+'; b.setAttribute('aria-expanded', String(min));
@@ -1190,22 +1209,56 @@ if (Q.get('demo') === '1') {
 let toastT;
 function toast(t) { const x = el('toast'); x.textContent = t; x.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => x.classList.remove('show'), 2600); }
 
-// Clique no avatar (cena) abre a conversa.
-const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(); let down = null;
+// Clique no avatar seleciona o agente na cena.
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+const pointers = new Map();
+let dragOrigin, pinchCenter, hadMultiplePointers;
+const pointerPoint = (e) => [e.clientX, e.clientY];
+const moved = (origin, point) => Math.hypot(point[0] - origin[0], point[1] - origin[1]) >= 6;
+function midpoint() {
+  const [a, b] = pointers.values();
+  return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+}
 function hit(e) { ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera); const shown = (o) => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
   const h = ray.intersectObjects(clickables, false).find((i) => shown(i.object)); return h && h.object.userData.agent; }
 function hitRoom() { const h = ray.intersectObjects(roomLabels, false)[0]; return h && h.object.userData.room; }
-renderer.domElement.addEventListener('pointerdown', (e) => (down = [e.clientX, e.clientY]));
-renderer.domElement.addEventListener('pointerup', (e) => {
-  if (down) {
-    if (Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 6) {
-      const a = hit(e);
-      if (a) selectAgentInScene(a); // issue #53: mesmo clique abre o chat e marca/desmarca o seguimento
-      else { const r = hitRoom(); if (r) focusRoom(r, 650); stopFollow(); } // sala ou vazio: desconecta
-    } else stopFollow(); // arrastar (pan) é outra interação de câmera: desconecta
+renderer.domElement.addEventListener('wheel', () => { if (followedAgent) tw = null; }, { capture: true, passive: true });
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  const point = pointerPoint(e);
+  pointers.set(e.pointerId, point);
+  if (pointers.size === 1) {
+    dragOrigin = point;
+    hadMultiplePointers = false;
+  } else {
+    hadMultiplePointers = true;
+    pinchCenter = pointers.size === 2 ? midpoint() : null;
+    if (followedAgent) tw = null;
   }
-  down = null;
 });
+function endPointer(e) {
+  if (!pointers.has(e.pointerId)) return;
+  const point = pointerPoint(e);
+  if (e.type === 'pointerup') {
+    if (pointers.size === 2 && pinchCenter) {
+      // Os dedos emitem eventos separados. No fim da pinça, o deslocamento
+      // do centro distingue o pan da mudança de distância entre os dedos.
+      pointers.set(e.pointerId, point);
+      if (moved(pinchCenter, midpoint())) stopFollow();
+    } else if (pointers.size === 1 && moved(dragOrigin, point)) {
+      stopFollow();
+    } else if (!hadMultiplePointers && e.button === 0) {
+      const a = hit(e), room = a ? null : hitRoom();
+      if (a) toggleFollow(a);
+      else if (room) focusRoom(room, 650);
+      else stopFollow();
+    }
+  }
+  pointers.delete(e.pointerId);
+  pinchCenter = null;
+  if (pointers.size === 1) dragOrigin = pointers.values().next().value;
+}
+renderer.domElement.addEventListener('pointerup', endPointer);
+renderer.domElement.addEventListener('pointercancel', endPointer);
 // Issue #22: mouseover no avatar 3D revela a frase de atividade (.hovered),
 // igual ao mouseover na própria pílula do rótulo (CSS :hover, src/style.css).
 let hoveredAgent = null;
@@ -1216,8 +1269,12 @@ function setHovered(a) {
   hoveredAgent?.tag.classList.add('hovered');
 }
 renderer.domElement.addEventListener('pointermove', (e) => {
-  if (down) {
-    if (Math.hypot(e.clientX - down[0], e.clientY - down[1]) >= 6) stopFollow(); // issue #53: arrastando (pan), desconecta já durante o gesto
+  if (pointers.size) {
+    if (pointers.has(e.pointerId)) {
+      const point = pointerPoint(e);
+      pointers.set(e.pointerId, point);
+      if (pointers.size === 1 && moved(dragOrigin, point)) stopFollow();
+    }
     return;
   }
   const a = hit(e);
