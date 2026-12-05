@@ -263,6 +263,35 @@ test.describe('readAgentPhases (leitura direta do openbot.db)', () => {
     ).toBe('stopped');
   });
 
+  // Achado do QA no PR #43: sem limite de idade, uma mensagem sem resposta
+  // formal travava o agente em "working" para sempre — reproduzido com 4
+  // mensagens reais de dias atrás (conversas já encerradas, sem resposta
+  // formal via reply_to_message_id). A plataforma não grava nenhum veredito
+  // equivalente a `resolution` para esse caso, então o abandono usa a mesma
+  // janela de "evidência recente" do resto do módulo (STATUS_WINDOW_MS).
+  test('não é "working" por peerWaiting quando a mensagem sem resposta é antiga (passou STATUS_WINDOW_MS)', () => {
+    expect(
+      phaseOf([{ name: 'Curador Digital', agentId: 'agent-curador' }], {
+        mailboxMessages: [{ messageId: 'msg-1', senderAgentId: 'agent-curador', recipientAgentId: 'agent-bot', createdAt: iso(3 * 24 * 60 * 60_000) }],
+      }),
+    ).toBe('stopped');
+  });
+
+  // Achado secundário do QA no PR #43: a própria tarefa dona (não só a
+  // dependência) precisa estar em aberto — uma tarefa-pai já completed não
+  // é mais aguardo, mesmo que a dependência (ex.: registrada antes de um
+  // replanejamento) ainda conste como running.
+  test('não é "working" por peerWaiting quando a tarefa dona (owner) já está "completed", mesmo com dependência "running"', () => {
+    expect(
+      phaseOf([{ name: 'Tech', agentId: 'agent-tech' }], {
+        channelTasks: [
+          { taskId: 'task-pai', ownerAgentId: 'agent-tech', dependencies: ['task-filho'], state: 'completed' },
+          { taskId: 'task-filho', ownerAgentId: 'agent-devops', dependencies: [], state: 'running' },
+        ],
+      }),
+    ).toBe('stopped');
+  });
+
   // Caso de borda explícito pedido pela #26: peerWaiting nunca sobrepõe o
   // aguardo de Hélio — se o mesmo agente também tem uma pergunta pendente
   // (awaitingAnswer) ou um agent_waits aberto, a fase continua "blocked".

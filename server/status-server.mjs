@@ -81,10 +81,16 @@ export function readAgentPhases(dbPath, nowMs = Date.now(), windows = PHASE_WIND
         .all()
         .map((r) => [r.taskId, JSON.parse(r.taskJson)]),
     );
+    // Achado do QA no PR #43: a própria tarefa dona (não só a dependência)
+    // precisa estar ainda em aberto — uma tarefa "pai" já completed/cancelled
+    // não representa mais aguardo, mesmo que a dependência (ex.: registrada
+    // antes de um replanejamento) ainda conste como running.
     const peerWaitingViaTask = (aid) =>
       [...taskById.values()].some(
         (task) =>
           task.ownerAgentId === aid &&
+          task.state !== 'completed' &&
+          task.state !== 'cancelled' &&
           (task.dependencies ?? []).some((depId) => {
             const dep = taskById.get(depId);
             return dep && dep.ownerAgentId !== aid && dep.state !== 'completed' && dep.state !== 'cancelled';
@@ -95,17 +101,24 @@ export function readAgentPhases(dbPath, nowMs = Date.now(), windows = PHASE_WIND
     // esperada (message_json.expectsReply, cujo padrão é true quando o
     // campo não aparece) e ainda sem nenhuma mensagem respondendo a ela
     // (reply_to_message_id), está aguardando esse outro agente responder.
+    // Achado do QA no PR #43: sem limite de idade, uma conversa encerrada há
+    // dias (observado em 4 mensagens reais de 26/11, 28/11 e 03/12) travava
+    // o agente em "working" para sempre — diferente da #32/#40, a plataforma
+    // não grava nenhum veredito equivalente a `resolution` para esse tipo de
+    // mensagem, então a única salvaguarda de abandono possível é uma janela
+    // de tempo (STATUS_WINDOW_MS, a mesma usada para "evidência recente" em
+    // todo o resto deste módulo).
     const peerWaitingViaMessage = (aid) =>
       db
         .prepare(
-          `SELECT 1 FROM projection_mailbox_messages m
+          `SELECT m.created_at AS createdAt FROM projection_mailbox_messages m
            JOIN projection_deliveries d ON d.message_id = m.message_id
            WHERE m.sender_agent_id = ?
              AND COALESCE(json_extract(m.message_json, '$.expectsReply'), 1) = 1
-             AND NOT EXISTS (SELECT 1 FROM projection_mailbox_messages r WHERE r.reply_to_message_id = m.message_id)
-           LIMIT 1`,
+             AND NOT EXISTS (SELECT 1 FROM projection_mailbox_messages r WHERE r.reply_to_message_id = m.message_id)`,
         )
-        .get(aid) != null;
+        .all(aid)
+        .some((row) => isRecent(row.createdAt, windows.STATUS_WINDOW_MS, nowMs));
     return agentRows.map((row) => {
       const aid = row.agent_id;
       const name = JSON.parse(row.agent_json).name || '';
