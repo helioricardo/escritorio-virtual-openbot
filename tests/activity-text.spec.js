@@ -74,8 +74,15 @@ test('clicar no card do rodapé abre o popup com o texto completo (não truncado
   await page.goto('/');
   const card = page.locator('#cards .card', { has: page.locator('b', { hasText: /^Dev$/ }) });
   await expect.poll(() => cardText(page, 'Dev'), POLL).toContain('…'); // espera a 1ª renderização com o texto real
-  await card.click();
-  await expect(page.locator('#chat-status')).toContainText(longText);
+  // O poll de status (5s) reconstrói #cards do zero mesmo sem nada ter
+  // mudado (comportamento da #42/PR #45, fora do escopo desta issue) — um
+  // rebuild pode acontecer entre localizar o card e o clique completar.
+  // Reexecuta o bloco inteiro (relocaliza o card a cada tentativa) em vez de
+  // depender de um único clique sobreviver à troca de DOM.
+  await expect(async () => {
+    await card.click();
+    await expect(page.locator('#chat-status')).toContainText(longText, { timeout: 2000 });
+  }).toPass(POLL);
 });
 
 test('frescor do ícone: atividade muito recente usa a cor real do agente; há mais de 10min, fica na cor de "sem tarefa"', async ({ page }) => {
