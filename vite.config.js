@@ -44,5 +44,5 @@ export default defineConfig({
   base: '/escritorio-dev/validacao/',
   plugins: [statusServerPlugin()],
   server: { proxy },
-  preview: { proxy },
+  preview: { proxy, allowedHosts: ['apps.helioricardo.cloud'] },
 });
