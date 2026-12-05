@@ -98,14 +98,26 @@ test.describe('demonstração só por parâmetro (r3-e)', () => {
   });
 
   test('a tecla D é ignorada enquanto se digita na conversa', async ({ page }) => {
+    // O modo demo também tem um setInterval(demoStep, 8000) independente da
+    // tecla D. Sob carga de CPU este teste (navegação + 2 cliques + foco) pode
+    // passar de 8 s de relógio real, e esse avanço natural muda os status "do
+    // nada", imitando o próprio bug que o teste verifica (achado do QA, PR
+    // #57). Congelar o relógio da página faz esse timer nunca disparar aqui,
+    // isolando o teste de qualquer coisa que não seja a tecla pressionada.
+    await page.clock.install();
+    await page.clock.pauseAt(Date.now()); // install() por si só ainda deixa o tempo correr normal
     await page.goto('/?demo=1');
     await page.getByRole('button', { name: /^Bot, Trabalhando\./ }).click();
     await page.getByRole('button', { name: 'Restaurar conversa' }).click();
+    const chatText = page.locator('#chat-text');
+    // Abrir a conversa não foca o textarea sozinho; é preciso clicar e
+    // confirmar o foco antes de digitar, senão a tecla pode cair fora do
+    // textarea (e.target.closest('textarea') não casa) e disparar o passo.
+    await chatText.click();
+    await expect(chatText).toBeFocused();
     const before = await page.evaluate(() => window.__office.AGENTS.map((a) => a.status));
-    await page.locator('#chat-text').pressSequentially('d');
-    await page.waitForTimeout(200);
-    const after = await page.evaluate(() => window.__office.AGENTS.map((a) => a.status));
-    expect(after).toEqual(before);
+    await chatText.pressSequentially('d');
+    await expect.poll(() => page.evaluate(() => window.__office.AGENTS.map((a) => a.status))).toEqual(before);
   });
 });
 
