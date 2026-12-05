@@ -19,6 +19,14 @@ Dez agentes em seis ambientes: Sala do Hélio, Sala do Bot, Lounge, Tech Team, �
 
 ![Tech Team em foco: Design, Dev e Tech trabalhando nas suas mesas](docs/readme/tech-team.jpg)
 
+### Seguir um agente com a câmera
+
+Clique (ou toque) num agente na planta para **segui-lo**: ele fica marcado e a câmera passa a acompanhá-lo, com o enquadramento de uma sala, inclusive enquanto ele caminha entre a mesa, a Sala do Hélio e o Lounge. Dá para aproximar ou afastar com a roda do mouse ou a pinça sem perder o agente de vista.
+
+O seguimento termina ao clicar de novo no agente, clicar em outro agente, numa sala ou num espaço vazio, arrastar a planta, girar, usar **Visão geral** ou apertar **Esc**. Seguir e conversar são ações separadas: a conversa abre pelo cartão do rodapé ou pela lista de salas, e abri-la não mexe na câmera.
+
+<sub>Sem print: o seguimento é um movimento de câmera e não aparece numa imagem parada.</sub>
+
 ### Status real, ao vivo e somente leitura
 
 O selo **“Ao vivo · somente leitura”** indica que a cena está usando o estado real dos agentes, lido diretamente do `openbot.db`. Os contadores mostram quantos estão trabalhando, quantos precisam de você e quantos estão sem tarefa; os filtros destacam cada grupo. Um agente que aguarda outro agente continua na própria mesa, como trabalhando.
@@ -68,7 +76,7 @@ Em vez de um “Em atividade” genérico, a cena mostra a **frase real** de cad
 - **Aguardando você:** o texto da pergunta que ele fez e espera que você responda.
 - **Sem frase disponível:** volta ao texto genérico de antes (“Em atividade”).
 
-Na planta, para não poluir a cena, a frase de quem está **trabalhando** só aparece ao passar o mouse sobre o agente ou ao clicar nele; a de quem **aguarda você** aparece sempre. No rodapé, a frase aparece em todos os cartões. Frases longas são cortadas com “…”, e clicar no agente ou no cartão abre o painel da conversa com o texto completo.
+Na planta, para não poluir a cena, a frase de quem está **trabalhando** só aparece ao passar o mouse sobre o agente ou enquanto ele está marcado (seguido pela câmera); a de quem **aguarda você** aparece sempre. No rodapé, a frase aparece em todos os cartões. Frases longas são cortadas com “…”, e clicar no cartão do rodapé (ou no agente na lista de salas) abre o painel da conversa com o texto completo.
 
 O ponto colorido ao lado do nome também indica o **frescor** da atividade: quando o agente acabou de fazer algo, o ponto tem a cor dele; se ele segue trabalhando sem nada novo, o ponto vai apagando até perto do cinza de “sem tarefa” em cerca de 10 minutos.
 
@@ -78,7 +86,7 @@ O ponto colorido ao lado do nome também indica o **frescor** da atividade: quan
 
 <img src="docs/readme/atividade-popup.jpg" alt="Painel da conversa com o Design mostrando a frase completa: Trabalhando — Vou adicionar à main a seção da #22 no README, com prints do commit b0c4cc6 rodando com dados reais. Começo vendo como a frase e o gradiente aparecem na cena." width="370">
 
-<sub>Ao clicar, o painel da conversa mostra a frase completa.</sub>
+<sub>Ao clicar no cartão, o painel da conversa mostra a frase completa.</sub>
 
 O ponto continua na cor do agente **também enquanto ele caminha** entre a mesa, a Sala do Hélio e o Lounge, com o mesmo apagar gradual de quando está sentado. Antes, todo agente em trânsito ficava com o ponto azul fixo. A etiqueta “A caminho: …” continua azul, para indicar o deslocamento.
 
