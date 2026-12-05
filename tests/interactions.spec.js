@@ -1,4 +1,11 @@
 import { test, expect } from '@playwright/test';
+import { mockStatus } from './fixtures/status.mjs';
+
+// Sem mock, /api/status bate no servidor real (openbot.db ao vivo): os
+// status dos agentes mudam de verdade durante o teste, sem relação com o
+// que cada caso aqui exercita (chat, rodapé, teclado), e quebram a asserção
+// "nada muda" de forma imprevisível. Mockado, fica determinístico (issue #44).
+test.beforeEach(async ({ page }) => { await mockStatus(page); });
 
 test.describe('conversa (r3)', () => {
   test('(r3-a) clicar num agente sem conversa aberta abre a janela minimizada', async ({ page }) => {
@@ -67,9 +74,7 @@ test.describe('rodapé rolável (r3)', () => {
     const before = await cards.evaluate((el) => el.scrollLeft);
     await cards.hover();
     await page.mouse.wheel(0, 300);
-    await page.waitForTimeout(200);
-    const after = await cards.evaluate((el) => el.scrollLeft);
-    expect(after).toBeGreaterThan(before);
+    await expect.poll(() => cards.evaluate((el) => el.scrollLeft)).toBeGreaterThan(before);
   });
 });
 
@@ -88,9 +93,7 @@ test.describe('demonstração só por parâmetro (r3-e)', () => {
     await page.goto('/?demo=1');
     const before = await page.evaluate(() => window.__office.AGENTS.map((a) => ({ status: a.status, walking: !!a.walk })));
     await page.keyboard.press('d');
-    await page.waitForTimeout(200);
-    const after = await page.evaluate(() => window.__office.AGENTS.map((a) => ({ status: a.status, walking: !!a.walk })));
-    expect(after).not.toEqual(before);
+    await expect.poll(() => page.evaluate(() => window.__office.AGENTS.map((a) => ({ status: a.status, walking: !!a.walk })))).not.toEqual(before);
     await expect(page.locator('#toast')).toHaveClass(/show/);
   });
 
