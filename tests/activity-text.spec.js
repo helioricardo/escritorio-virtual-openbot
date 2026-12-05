@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { mockStatus } from './fixtures/status.mjs';
+import { mockStatus, mockStatusDynamic } from './fixtures/status.mjs';
 
 // Issue #22: frase real de atividade ("ativo" = último commentary; "aguardando"
 // = pergunta pendente), visível direto no rodapé e só com mouseover/clique na
@@ -83,6 +83,17 @@ test('clicar no card do rodapé abre o popup com o texto completo (não truncado
     await card.click();
     await expect(page.locator('#chat-status')).toContainText(longText, { timeout: 2000 });
   }).toPass(POLL);
+});
+
+test('issue #55: enquanto o agente está "a caminho" (a.walk), o ícone segue o gradiente de frescor, não a cor fixa de "a caminho"', async ({ page }) => {
+  const now = new Date().toISOString();
+  const setStatus = await mockStatusDynamic(page, { Dev: 'working' }, { Dev: { activityAt: now } });
+  await page.goto('/');
+  await expect.poll(() => page.evaluate(() => window.__office.AGENTS.find((x) => x.name === 'Dev').status)).toBe('working');
+  setStatus({ Dev: 'queued' }, { Dev: { activityAt: now } }); // muda de balde: sai andando pra Sala do Hélio
+  await expect.poll(() => page.evaluate(() => !!window.__office.AGENTS.find((x) => x.name === 'Dev').walk), POLL).toBe(true);
+  const devShirt = await page.evaluate(() => window.__office.AGENTS.find((x) => x.name === 'Dev').p.shirt);
+  expect(closeToColor(await dotColor(page, 'Dev'), devShirt)).toBe(true); // cor real do agente (recente), não STATUS.walking.c (#5b7bd5)
 });
 
 test('frescor do ícone: atividade muito recente usa a cor real do agente; há mais de 10min, fica na cor de "sem tarefa"', async ({ page }) => {

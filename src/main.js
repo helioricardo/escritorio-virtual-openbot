@@ -592,7 +592,10 @@ function lerpColor(hexA, hexB, t) {
   return `#${mix(0)}${mix(1)}${mix(2)}`;
 }
 function activityIconColor(a, st) {
-  if (st !== 'working') return STATUS[st].c;
+  // Issue #55: "andando" é "trabalhando" em trânsito (mesmo balde da #26) —
+  // o ícone deve seguir o mesmo gradiente de frescor, não a cor fixa de
+  // STATUS.walking.c.
+  if (st !== 'working' && st !== 'walking') return STATUS[st].c;
   if (!a.activityAt) return STATUS.idle.c; // sem evidência de frescor: trata como apagado
   const t = Math.min(1, Math.max(0, (Date.now() - Date.parse(a.activityAt)) / ACTIVITY_FRESH_MS));
   return lerpColor(a.p.shirt, STATUS.idle.c, t);
