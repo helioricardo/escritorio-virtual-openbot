@@ -7,32 +7,40 @@ import { buildFixtureDb } from './fixtures/openbot-db.mjs';
 
 test('fase "working" vira status "working"', () => {
   const [status] = computeStatuses([{ name: 'Dev', phase: 'working' }], ['Dev']);
-  expect(status).toEqual({ name: 'Dev', status: 'working' });
+  expect(status).toEqual({ name: 'Dev', status: 'working', avatarHue: null, avatarColor: null });
 });
 
 test('fases "blocked" e "restarting" viram "queued"', () => {
-  expect(computeStatuses([{ name: 'Tech', phase: 'blocked' }], ['Tech'])).toEqual([{ name: 'Tech', status: 'queued' }]);
-  expect(computeStatuses([{ name: 'QA', phase: 'restarting' }], ['QA'])).toEqual([{ name: 'QA', status: 'queued' }]);
+  expect(computeStatuses([{ name: 'Tech', phase: 'blocked' }], ['Tech'])).toEqual([
+    { name: 'Tech', status: 'queued', avatarHue: null, avatarColor: null },
+  ]);
+  expect(computeStatuses([{ name: 'QA', phase: 'restarting' }], ['QA'])).toEqual([
+    { name: 'QA', status: 'queued', avatarHue: null, avatarColor: null },
+  ]);
 });
 
 test('fases "ready" e "idle" viram "ready"', () => {
-  expect(computeStatuses([{ name: 'Design', phase: 'ready' }], ['Design'])).toEqual([{ name: 'Design', status: 'ready' }]);
-  expect(computeStatuses([{ name: 'Bot', phase: 'idle' }], ['Bot'])).toEqual([{ name: 'Bot', status: 'ready' }]);
+  expect(computeStatuses([{ name: 'Design', phase: 'ready' }], ['Design'])).toEqual([
+    { name: 'Design', status: 'ready', avatarHue: null, avatarColor: null },
+  ]);
+  expect(computeStatuses([{ name: 'Bot', phase: 'idle' }], ['Bot'])).toEqual([
+    { name: 'Bot', status: 'ready', avatarHue: null, avatarColor: null },
+  ]);
 });
 
 test('fase "stopped" vira "unknown"', () => {
   const [status] = computeStatuses([{ name: 'Domus', phase: 'stopped' }], ['Domus']);
-  expect(status).toEqual({ name: 'Domus', status: 'unknown' });
+  expect(status).toEqual({ name: 'Domus', status: 'unknown', avatarHue: null, avatarColor: null });
 });
 
 test('agente ausente na resposta do bridge é "unknown"', () => {
   const [status] = computeStatuses([], ['Fantasma']);
-  expect(status).toEqual({ name: 'Fantasma', status: 'unknown' });
+  expect(status).toEqual({ name: 'Fantasma', status: 'unknown', avatarHue: null, avatarColor: null });
 });
 
 test('fase desconhecida/inesperada cai em "unknown" em vez de quebrar', () => {
   const [status] = computeStatuses([{ name: 'Curador Digital', phase: 'algo-novo' }], ['Curador Digital']);
-  expect(status).toEqual({ name: 'Curador Digital', status: 'unknown' });
+  expect(status).toEqual({ name: 'Curador Digital', status: 'unknown', avatarHue: null, avatarColor: null });
 });
 
 test('mapeia a lista inteira na ordem dos nomes do escritório, ignorando agentes extras do bridge', () => {
@@ -43,9 +51,21 @@ test('mapeia a lista inteira na ordem dos nomes do escritório, ignorando agente
   ];
   const result = computeStatuses(bridgeAgents, ['Financeiro', 'DevOps']);
   expect(result).toEqual([
-    { name: 'Financeiro', status: 'ready' },
-    { name: 'DevOps', status: 'working' },
+    { name: 'Financeiro', status: 'ready', avatarHue: null, avatarColor: null },
+    { name: 'DevOps', status: 'working', avatarHue: null, avatarColor: null },
   ]);
+});
+
+// Issue #41: avatarHue/avatarColor crus repassados de projection_agents.agent_json,
+// com avatarColor vencendo avatarHue quando ambos existem (igual à regra do OpenBot).
+test('computeStatuses repassa avatarHue e avatarColor crus do agente (avatarColor presente)', () => {
+  const [status] = computeStatuses([{ name: 'DevOps', phase: 'working', avatarHue: 0, avatarColor: '#a8324e' }], ['DevOps']);
+  expect(status).toEqual({ name: 'DevOps', status: 'working', avatarHue: 0, avatarColor: '#a8324e' });
+});
+
+test('computeStatuses repassa avatarHue sem avatarColor', () => {
+  const [status] = computeStatuses([{ name: 'WhatsApp Orchestrator', phase: 'working', avatarHue: 150, avatarColor: null }], ['WhatsApp Orchestrator']);
+  expect(status).toEqual({ name: 'WhatsApp Orchestrator', status: 'working', avatarHue: 150, avatarColor: null });
 });
 
 // readAgentPhases(): derivação das 6 fases (ADR 0001/0002) lendo direto de
@@ -329,10 +349,25 @@ test.describe('readAgentPhases (leitura direta do openbot.db)', () => {
     const dbPath = join(dir, 'fixture.db');
     buildFixtureDb(dbPath, [{ name: 'Dev', activeTurnId: 'turn-1' }]);
     const agents = readAgentPhases(dbPath, NOW);
-    expect(agents).toEqual([{ name: 'Dev', phase: 'working' }]);
+    expect(agents).toEqual([{ name: 'Dev', phase: 'working', avatarHue: null, avatarColor: null }]);
     expect(computeStatuses(agents, ['Dev', 'Fantasma'])).toEqual([
-      { name: 'Dev', status: 'working' },
-      { name: 'Fantasma', status: 'unknown' },
+      { name: 'Dev', status: 'working', avatarHue: null, avatarColor: null },
+      { name: 'Fantasma', status: 'unknown', avatarHue: null, avatarColor: null },
     ]);
+  });
+
+  // Issue #41: readAgentPhases lê avatarHue/avatarColor de projection_agents.agent_json.
+  test('readAgentPhases lê avatarHue e avatarColor do agent_json', () => {
+    const dbPath = join(dir, 'fixture.db');
+    buildFixtureDb(dbPath, [{ name: 'Dev', activeTurnId: 'turn-1', avatarHue: 0, avatarColor: '#a8324e' }]);
+    const [agent] = readAgentPhases(dbPath, NOW);
+    expect(agent).toEqual({ name: 'Dev', phase: 'working', avatarHue: 0, avatarColor: '#a8324e' });
+  });
+
+  test('readAgentPhases devolve avatarHue e avatarColor null quando o agente não os tem', () => {
+    const dbPath = join(dir, 'fixture.db');
+    buildFixtureDb(dbPath, [{ name: 'Dev', activeTurnId: 'turn-1' }]);
+    const [agent] = readAgentPhases(dbPath, NOW);
+    expect(agent).toEqual({ name: 'Dev', phase: 'working', avatarHue: null, avatarColor: null });
   });
 });

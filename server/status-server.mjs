@@ -121,7 +121,13 @@ export function readAgentPhases(dbPath, nowMs = Date.now(), windows = PHASE_WIND
         .some((row) => isRecent(row.createdAt, windows.STATUS_WINDOW_MS, nowMs));
     return agentRows.map((row) => {
       const aid = row.agent_id;
-      const name = JSON.parse(row.agent_json).name || '';
+      const agentJson = JSON.parse(row.agent_json);
+      const name = agentJson.name || '';
+      // Issue #41: cor real da camisa. avatarColor (preset pronto) vence
+      // avatarHue (matiz), igual à própria regra do OpenBot — o front decide
+      // o mapeamento para a paleta da cena, aqui só repassamos os valores crus.
+      const avatarHue = agentJson.avatarHue ?? null;
+      const avatarColor = agentJson.avatarColor ?? null;
       const usageAt = scalar('SELECT MAX(occurred_at) AS v FROM agent_usage_activity WHERE agent_id = ?', aid);
       const lastActivityAt = scalar(
         `SELECT MAX(a.created_at) AS v FROM projection_thread_activities a
@@ -190,7 +196,7 @@ export function readAgentPhases(dbPath, nowMs = Date.now(), windows = PHASE_WIND
         nowMs,
         windows,
       );
-      return { name, phase };
+      return { name, phase, avatarHue, avatarColor };
     });
   } finally {
     db.close();
@@ -200,8 +206,16 @@ export function readAgentPhases(dbPath, nowMs = Date.now(), windows = PHASE_WIND
 // Pure mapping function, independent of the data source, so it can be
 // tested against a canned phase list without any database or network call.
 export function computeStatuses(bridgeAgents, officeNames = OFFICE_NAMES) {
-  const phaseByName = new Map(bridgeAgents.map((a) => [a.name, a.phase]));
-  return officeNames.map((name) => ({ name, status: PHASE_TO_STATUS[phaseByName.get(name)] || 'unknown' }));
+  const byName = new Map(bridgeAgents.map((a) => [a.name, a]));
+  return officeNames.map((name) => {
+    const agent = byName.get(name);
+    return {
+      name,
+      status: PHASE_TO_STATUS[agent?.phase] || 'unknown',
+      avatarHue: agent?.avatarHue ?? null,
+      avatarColor: agent?.avatarColor ?? null,
+    };
+  });
 }
 
 function refresh(dbPath) {
