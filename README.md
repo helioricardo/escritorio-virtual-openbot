@@ -1,6 +1,104 @@
 # Escritório virtual OpenBot
 
-Prévia local da planta 3D da issue #2, sem conexão a status, uso ou conversas reais. Não possui autenticação; não publique nem exponha na rede.
+**Um escritório em 3D que mostra, ao vivo, o que cada agente do OpenBot está fazendo.**
+
+Quem trabalha com vários agentes no OpenBot precisa saber, num relance, quem está trabalhando, quem está parado e — principalmente — quem está esperando uma resposta sua. O escritório virtual transforma esse estado em um lugar: cada agente tem sua mesa, vai para a **Sala do Hélio** quando precisa de você e descansa no **Lounge** quando está sem tarefa. A cena lê o banco do OpenBot em modo somente leitura e se atualiza a cada cinco segundos.
+
+![Visão geral do escritório com os 10 agentes reais: Tech, Design e Dev trabalhando no Tech Team, os demais no Lounge](docs/readme/visao-geral.jpg)
+
+<sub>Captura com dados reais do OpenBot (commit `4d5380d`, 05/12/2026).</sub>
+
+- **Para quem:** quem coordena um time de agentes no OpenBot e quer acompanhar o trabalho sem abrir conversa por conversa.
+- **Como acessar:** os ambientes de [desenvolvimento](https://apps.helioricardo.cloud/escritorio-dev/) e [validação](https://apps.helioricardo.cloud/escritorio-dev/validacao/) são protegidos pelo Cloudflare Access. Para rodar localmente, veja [Como rodar](#como-rodar).
+
+## Funcionalidades
+
+### Planta completa e foco por sala
+
+Dez agentes em seis ambientes: Sala do Hélio, Sala do Bot, Lounge, Tech Team, Áreas e Coworking. Dá para alternar entre 3D e 2D, girar 90°, dar zoom e clicar no nome de uma sala para aproximar. Cada agente tem mesa própria e caminha pela planta quando muda de estado.
+
+![Tech Team em foco: Design, Dev e Tech trabalhando nas suas mesas](docs/readme/tech-team.jpg)
+
+### Status real, ao vivo e somente leitura
+
+O selo **“Ao vivo · somente leitura”** indica que a cena está usando o estado real dos agentes, lido diretamente do `openbot.db`. Os contadores mostram quantos estão trabalhando, quantos precisam de você e quantos estão sem tarefa; os filtros destacam cada grupo. Um agente que aguarda outro agente continua na própria mesa, como trabalhando.
+
+<img src="docs/readme/ao-vivo.jpg" alt="Painel com o selo Ao vivo, contadores 3 trabalhando, 0 precisam de você, 7 sem tarefa e filtros" width="330">
+
+### Sala do Hélio: quem precisa de você, com fila
+
+Quando um agente faz uma pergunta e espera sua resposta, ele vai para a Sala do Hélio. Ali há 5 lugares sentados; quando acabam, os próximos ficam **em pé, na fila**, de frente para a mesa do Hélio, e os excedentes viram o selo laranja **“+N na fila”**. Quando um lugar vaga, quem chegou antes avança. O Lounge segue a mesma regra, com 12 lugares.
+
+![Sala do Hélio lotada: 5 agentes sentados, 3 em pé na fila e o selo +2 na fila](docs/readme/fila-sala-do-helio.jpg)
+
+<sub>Situação simulada com os 10 agentes reais, todos marcados como aguardando, para mostrar a fila cheia.</sub>
+
+### Aguardando outro agente: fica na mesa
+
+Nem toda espera é por você. Quando um agente delega uma parte do trabalho a outro agente — por uma tarefa no canal ou por uma mensagem direta — e espera a resposta, ele **não vai para o Lounge**: o trabalho dele continua em andamento, só depende de um colega. Por isso ele fica na própria mesa, contado como trabalhando, pronto para seguir assim que a resposta chegar.
+
+| Situação do agente | Para onde vai | Como aparece |
+|---|---|---|
+| Espera uma resposta **sua** | Sala do Hélio | “Precisa de você”, em laranja, primeiro no rodapé |
+| Espera a resposta de **outro agente** | Fica na própria mesa | “Trabalhando”, com o monitor ligado |
+| Trabalhando | Na própria mesa | “Trabalhando”, com o monitor ligado |
+| Sem tarefa | Lounge | “Sem tarefa”, cartão esmaecido no rodapé |
+
+A espera por você sempre vence: se o agente aguarda um colega **e** fez uma pergunta a você, ele vai para a Sala do Hélio. A espera por mensagem direta vale por até 10 minutos sem resposta; depois disso, sem outro sinal de trabalho, o agente volta a contar como sem tarefa.
+
+<sub>Na cena, quem aguarda outro agente usa o mesmo visual de quem está trabalhando; não há um ícone próprio. Por isso não há print separado deste caso.</sub>
+
+### O quadro da Sala do Hélio
+
+Na parede atrás da mesa do Hélio fica um quadro único: uma ilustração da savana africana com o Kilimanjaro ao fundo e os “cinco grandes” — elefante, leão, rinoceronte, búfalo e leopardo. Ele entrou a pedido do Hélio na segunda revisão do projeto visual, no lugar de dois cartazes vermelhos, e dá identidade à sala, que também tem a mesa dele com o laptop, o sofá e as poltronas da espera. O quadro é decorativo: não mostra dados nem muda com o status dos agentes.
+
+![Quadro da savana com os cinco grandes e o Kilimanjaro, atrás da mesa do Hélio com laptop](docs/readme/quadro-sala-do-helio.jpg)
+
+### Rodapé ordenado: o que pede atenção vem primeiro
+
+Os cartões do rodapé seguem a ordem **aguardando você → trabalhando → sem tarefa**. Quem está sem tarefa aparece esmaecido, mas continua legível e clicável. Um espaço separa os grupos.
+
+![Rodapé com Tech, Design e Dev trabalhando à esquerda e Bot, QA e DevOps esmaecidos à direita](docs/readme/rodape.jpg)
+
+### Cor real de cada agente
+
+A camisa de cada personagem usa a cor do avatar escolhida no OpenBot, ajustada para uma paleta legível na cena. Assim, o Tech de azul-céu, o QA de violeta ou o Financeiro de amarelo são reconhecíveis à distância — inclusive no avatar dos cartões.
+
+![Lounge com os agentes sem tarefa, cada um com a camisa na sua cor do OpenBot](docs/readme/camisas-lounge.jpg)
+
+### A mesa conta quem está ali
+
+Cada mesa mostra, sozinha, um de três estados:
+
+- **Agente trabalhando:** ele está sentado e o monitor está **ligado**, com uma animação genérica (barras abstratas, sem nenhum dado real).
+- **Agente fora da mesa:** a mesa tem dono, mas ele está no Lounge ou na Sala do Hélio. O monitor fica **apagado** e a cadeira fica **afastada e virada**, como quem acabou de levantar.
+- **Mesa livre:** ninguém tem aquela mesa. O monitor fica apagado e a cadeira fica **encostada**, arrumada.
+
+![Tech Team: Design, Dev e DevOps trabalhando — o monitor do DevOps aparece ligado — e, à esquerda, a mesa do QA com a cadeira afastada porque ele está no Lounge](docs/readme/mesa-trabalhando.jpg)
+
+<sub>No Tech Team, o monitor ligado do DevOps (no centro) e, à esquerda, a mesa do QA, que está no Lounge: monitor apagado e cadeira afastada.</sub>
+
+![Coworking: Curador Digital trabalhando, duas mesas com cadeira afastada (Domus e WhatsApp Orchestrator, no Lounge) e as demais mesas livres, com a cadeira encostada](docs/readme/mesas-coworking.jpg)
+
+<sub>No Coworking, os três estados juntos: o Curador Digital trabalhando, duas cadeiras afastadas e viradas (Domus e WhatsApp Orchestrator estão no Lounge) e as mesas livres com a cadeira encostada.</sub>
+
+### Abre já no lugar certo
+
+Ao carregar a página, cada agente aparece direto onde está de fato — na mesa, na Sala do Hélio ou no Lounge —, sem atravessar o escritório a partir de uma posição de exemplo. Daí em diante, as mudanças de estado são animadas com a caminhada.
+
+### Desktop, tablet e telefone
+
+O escritório funciona no **computador**, no **tablet** e no **telefone**. A interface se adapta à tela: no desktop e no tablet, o painel de salas fica ao lado da planta; no telefone, os painéis se recolhem para deixar a cena livre e podem ser abertos quando necessário. Mouse, toque e teclado funcionam — arrastar move a planta, a pinça dá zoom e os botões ⟲ ⟳ giram 90°. A suíte de testes confere a cena em perfis de desktop e de celular.
+
+<img src="docs/readme/tablet.png" alt="O escritório num tablet em retrato: painel de salas à esquerda, planta 3D à direita e rodapé com os cartões" width="360">
+
+<sub>Tablet em retrato (820×1180), com dados reais.</sub>
+
+> **Mantenha esta seção atualizada.** Toda feature que mudar o que aparece na cena deve atualizar esta seção — print real e descrição curta — no mesmo PR ou no seguinte. Ver [docs/manutencao-readme.md](docs/manutencao-readme.md).
+
+## Como rodar
+
+A prévia local não possui autenticação; não publique nem exponha na rede.
 
 ```sh
 npm ci
@@ -23,3 +121,10 @@ Sem `OPENBOT_DB_PATH` definido, o servidor local responde com `agents: []` e um 
 ## Verificação de ponta a ponta (`npm run verify`)
 
 `npx playwright test` cobre a cena e o `status-server.mjs` com mocks/fixture. `npm run verify` (`candidate-verification.mjs`) é um smoke test complementar, não incluído na suíte: ele builda o app, serve o bundle de produção via `vite preview` num subcaminho (`/escritorio-dev/`) e confirma, com um banco SQLite de exemplo real, que o bundle buildado consulta `/api/status` no caminho relativo correto e mostra o selo "Ao vivo" com dado do banco — cobertura que os testes com mock não exercitam. Rode antes de publicar uma mudança no `status-server.mjs` ou na configuração de subcaminho.
+
+## Documentação
+
+- [docs/escritorio.md](docs/escritorio.md): o que está implementado na `main`, endereços e implantação.
+- [docs/adr/](docs/adr/): decisões de arquitetura (derivação de fase, janela de status, leitura do banco).
+- [docs/design/escritorio-completo-voxel/DESIGN.md](docs/design/escritorio-completo-voxel/DESIGN.md): referência visual.
+- [docs/manutencao-readme.md](docs/manutencao-readme.md): como manter a seção de funcionalidades deste README.
