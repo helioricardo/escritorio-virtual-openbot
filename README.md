@@ -33,6 +33,27 @@ Quando um agente faz uma pergunta e espera sua resposta, ele vai para a Sala do 
 
 <sub>Situação simulada com os 10 agentes reais, todos marcados como aguardando, para mostrar a fila cheia.</sub>
 
+### Aguardando outro agente: fica na mesa
+
+Nem toda espera é por você. Quando um agente delega uma parte do trabalho a outro agente — por uma tarefa no canal ou por uma mensagem direta — e espera a resposta, ele **não vai para o Lounge**: o trabalho dele continua em andamento, só depende de um colega. Por isso ele fica na própria mesa, contado como trabalhando, pronto para seguir assim que a resposta chegar.
+
+| Situação do agente | Para onde vai | Como aparece |
+|---|---|---|
+| Espera uma resposta **sua** | Sala do Hélio | “Precisa de você”, em laranja, primeiro no rodapé |
+| Espera a resposta de **outro agente** | Fica na própria mesa | “Trabalhando”, com o monitor ligado |
+| Trabalhando | Na própria mesa | “Trabalhando”, com o monitor ligado |
+| Sem tarefa | Lounge | “Sem tarefa”, cartão esmaecido no rodapé |
+
+A espera por você sempre vence: se o agente aguarda um colega **e** fez uma pergunta a você, ele vai para a Sala do Hélio. A espera por mensagem direta vale por até 10 minutos sem resposta; depois disso, sem outro sinal de trabalho, o agente volta a contar como sem tarefa.
+
+<sub>Na cena, quem aguarda outro agente usa o mesmo visual de quem está trabalhando; não há um ícone próprio. Por isso não há print separado deste caso.</sub>
+
+### O quadro da Sala do Hélio
+
+Na parede atrás da mesa do Hélio fica um quadro único: uma ilustração da savana africana com o Kilimanjaro ao fundo e os “cinco grandes” — elefante, leão, rinoceronte, búfalo e leopardo. Ele entrou a pedido do Hélio na segunda revisão do projeto visual, no lugar de dois cartazes vermelhos, e dá identidade à sala, que também tem a mesa dele com o laptop, o sofá e as poltronas da espera. O quadro é decorativo: não mostra dados nem muda com o status dos agentes.
+
+![Quadro da savana com os cinco grandes e o Kilimanjaro, atrás da mesa do Hélio com laptop](docs/readme/quadro-sala-do-helio.jpg)
+
 ### Rodapé ordenado: o que pede atenção vem primeiro
 
 Os cartões do rodapé seguem a ordem **aguardando você → trabalhando → sem tarefa**. Quem está sem tarefa aparece esmaecido, mas continua legível e clicável. Um espaço separa os grupos.
@@ -45,9 +66,33 @@ A camisa de cada personagem usa a cor do avatar escolhida no OpenBot, ajustada p
 
 ![Lounge com os agentes sem tarefa, cada um com a camisa na sua cor do OpenBot](docs/readme/camisas-lounge.jpg)
 
+### A mesa conta quem está ali
+
+Cada mesa mostra, sozinha, um de três estados:
+
+- **Agente trabalhando:** ele está sentado e o monitor está **ligado**, com uma animação genérica (barras abstratas, sem nenhum dado real).
+- **Agente fora da mesa:** a mesa tem dono, mas ele está no Lounge ou na Sala do Hélio. O monitor fica **apagado** e a cadeira fica **afastada e virada**, como quem acabou de levantar.
+- **Mesa livre:** ninguém tem aquela mesa. O monitor fica apagado e a cadeira fica **encostada**, arrumada.
+
+![Tech Team: Design, Dev e DevOps trabalhando — o monitor do DevOps aparece ligado — e, à esquerda, a mesa do QA com a cadeira afastada porque ele está no Lounge](docs/readme/mesa-trabalhando.jpg)
+
+<sub>No Tech Team, o monitor ligado do DevOps (no centro) e, à esquerda, a mesa do QA, que está no Lounge: monitor apagado e cadeira afastada.</sub>
+
+![Coworking: Curador Digital trabalhando, duas mesas com cadeira afastada (Domus e WhatsApp Orchestrator, no Lounge) e as demais mesas livres, com a cadeira encostada](docs/readme/mesas-coworking.jpg)
+
+<sub>No Coworking, os três estados juntos: o Curador Digital trabalhando, duas cadeiras afastadas e viradas (Domus e WhatsApp Orchestrator estão no Lounge) e as mesas livres com a cadeira encostada.</sub>
+
 ### Abre já no lugar certo
 
 Ao carregar a página, cada agente aparece direto onde está de fato — na mesa, na Sala do Hélio ou no Lounge —, sem atravessar o escritório a partir de uma posição de exemplo. Daí em diante, as mudanças de estado são animadas com a caminhada.
+
+### Desktop, tablet e telefone
+
+O escritório funciona no **computador**, no **tablet** e no **telefone**. A interface se adapta à tela: no desktop e no tablet, o painel de salas fica ao lado da planta; no telefone, os painéis se recolhem para deixar a cena livre e podem ser abertos quando necessário. Mouse, toque e teclado funcionam — arrastar move a planta, a pinça dá zoom e os botões ⟲ ⟳ giram 90°. A suíte de testes confere a cena em perfis de desktop e de celular.
+
+<img src="docs/readme/tablet.png" alt="O escritório num tablet em retrato: painel de salas à esquerda, planta 3D à direita e rodapé com os cartões" width="360">
+
+<sub>Tablet em retrato (820×1180), com dados reais.</sub>
 
 > **Mantenha esta seção atualizada.** Toda feature que mudar o que aparece na cena deve atualizar esta seção — print real e descrição curta — no mesmo PR ou no seguinte. Ver [docs/manutencao-readme.md](docs/manutencao-readme.md).
 
