@@ -459,34 +459,104 @@ function head(g, p, y0, z0) {
   if (p.style === 'bun') B(g, [0.15, 0.13, 0.13], [0, y0 + 0.25, z0 + 0.09], p.hair);
   const anchor = new THREE.Object3D(); anchor.position.set(0, y0 + 0.38, z0); g.add(anchor); return anchor;
 }
+// shirtMat/sleeveMat/collarMat ficam fora do cache mat() (issue #41): são
+// exclusivos de cada agente, para recolorir em runtime (avatarHue/avatarColor
+// reais) sem afetar a camisa de nenhum outro. sleeveMat é o MESMO objeto que
+// shirtMat quando p.sleeve === p.shirt, para a manga acompanhar a camisa.
+function bodyMats(p) {
+  const shirtMat = new THREE.MeshStandardMaterial({ color: p.shirt, roughness: 0.86 });
+  const sleeveMat = !p.sleeve ? null : p.sleeve === p.shirt ? shirtMat : new THREE.MeshStandardMaterial({ color: p.sleeve, roughness: 0.86 });
+  const collarMat = new THREE.MeshStandardMaterial({ color: p.collar || '#000000', roughness: 0.86 });
+  return { shirtMat, sleeveMat, collarMat };
+}
 function sitFigure(p) {
   const g = new THREE.Group(); scene.add(g);
+  const { shirtMat, sleeveMat, collarMat } = bodyMats(p);
   for (const sx of [-1, 1]) {
     B(g, [0.15, 0.08, 0.22], [sx * 0.09, 0.04, -0.38], p.shoes || '#26292e');
     B(g, [0.14, 0.4, 0.14], [sx * 0.09, 0.28, -0.34], p.pants);
     B(g, [0.15, 0.15, 0.44], [sx * 0.09, 0.555, -0.14], p.pants);
-    B(g, [0.1, 0.26, 0.12], [sx * 0.24, 0.93, 0.07], p.shirt);
-    B(g, [0.1, 0.1, 0.3], [sx * 0.24, 0.8, -0.08], p.sleeve || p.skin);
+    B(g, [0.1, 0.26, 0.12], [sx * 0.24, 0.93, 0.07], shirtMat);
+    B(g, [0.1, 0.1, 0.3], [sx * 0.24, 0.8, -0.08], sleeveMat || p.skin);
     B(g, [0.09, 0.08, 0.1], [sx * 0.22, 0.8, -0.27], p.skin);
   }
-  B(g, [0.38, 0.44, 0.22], [0, 0.85, 0.07], p.shirt);
-  if (p.collar) B(g, [0.2, 0.05, 0.02], [0, 1.045, -0.045], p.collar, false);
+  B(g, [0.38, 0.44, 0.22], [0, 0.85, 0.07], shirtMat);
+  const collar = B(g, [0.2, 0.05, 0.02], [0, 1.045, -0.045], collarMat, false);
+  collar.visible = !!p.collar;
   B(g, [0.14, 0.05, 0.1], [0, 1.095, 0.06], p.skin);
-  return { g, anchor: head(g, p, 1.27, 0.05) };
+  return { g, anchor: head(g, p, 1.27, 0.05), shirtMat, collarMat, collar };
 }
 function standFigure(p) {
   const g = new THREE.Group(); scene.add(g); const legs = [], arms = [];
+  const { shirtMat, sleeveMat, collarMat } = bodyMats(p);
   for (const sx of [-1, 1]) {
     const leg = new THREE.Group(); leg.position.set(sx * 0.09, 0.8, 0); g.add(leg); legs.push(leg);
     B(leg, [0.14, 0.72, 0.14], [0, -0.38, 0], p.pants); B(leg, [0.15, 0.08, 0.22], [0, -0.76, -0.03], p.shoes || '#26292e');
     const arm = new THREE.Group(); arm.position.set(sx * 0.24, 1.24, 0); g.add(arm); arms.push(arm);
-    B(arm, [0.1, 0.42, 0.12], [0, -0.2, 0], p.sleeve || p.shirt); B(arm, [0.09, 0.09, 0.1], [0, -0.45, 0], p.skin);
+    B(arm, [0.1, 0.42, 0.12], [0, -0.2, 0], sleeveMat || shirtMat); B(arm, [0.09, 0.09, 0.1], [0, -0.45, 0], p.skin);
   }
-  B(g, [0.38, 0.48, 0.22], [0, 1.04, 0], p.shirt);
-  if (p.collar) B(g, [0.2, 0.05, 0.02], [0, 1.255, -0.115], p.collar, false);
+  B(g, [0.38, 0.48, 0.22], [0, 1.04, 0], shirtMat);
+  const collar = B(g, [0.2, 0.05, 0.02], [0, 1.255, -0.115], collarMat, false);
+  collar.visible = !!p.collar;
   B(g, [0.14, 0.05, 0.1], [0, 1.305, 0], p.skin);
   g.visible = false;
-  return { g, legs, arms, anchor: head(g, p, 1.48, 0) };
+  return { g, legs, arms, anchor: head(g, p, 1.48, 0), shirtMat, collarMat, collar };
+}
+
+// ---------- issue #41: cor real da camisa a partir de avatarHue/avatarColor ----------
+// Paleta fixa (10 matizes do OpenBot + 7 cores prontas), decisão de Design
+// (issue #41, comentário): https://github.com/helioricardo/escritorio-virtual-openbot/issues/41#issuecomment-7429605230
+const HUE_SHIRT = { 0: '#c8463f', 30: '#e0662e', 55: '#d6a531', 100: '#7fae3a', 150: '#3a9f6e', 185: '#45b3c0', 215: '#3f7fc4', 245: '#5a63b8', 280: '#7c5bc4', 320: '#c4529a' };
+const EXACT_HEX_TO_SHIRT = {
+  '#e8483f': HUE_SHIRT[0], '#f08a24': HUE_SHIRT[30], '#f0b429': HUE_SHIRT[55], '#8ece34': HUE_SHIRT[100], '#3ecf8e': HUE_SHIRT[150],
+  '#2fbfa0': HUE_SHIRT[185], '#3b93f0': HUE_SHIRT[215], '#5d67ee': HUE_SHIRT[245], '#8b5cf6': HUE_SHIRT[280], '#e152b0': HUE_SHIRT[320],
+  '#f27ba5': '#e07a9c', '#38bdf8': '#4aa6d6', '#34479c': '#3a4c94', '#a8324e': '#9e3a50', '#8b5e3c': '#5b3d2e', '#d6b98c': '#a89a6a', '#a3a3a3': '#c4c8ce',
+};
+const HUE_DEGREES = Object.keys(HUE_SHIRT).map(Number);
+function hexToHsl(hex) {
+  const r = parseInt(hex.slice(1, 3), 16) / 255, g = parseInt(hex.slice(3, 5), 16) / 255, b = parseInt(hex.slice(5, 7), 16) / 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2, d = max - min;
+  if (d === 0) return { h: 0, s: 0, l };
+  const s = d / (1 - Math.abs(2 * l - 1));
+  let h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  h *= 60; if (h < 0) h += 360;
+  return { h, s, l };
+}
+function nearestHueDegree(h) {
+  return HUE_DEGREES.reduce((best, deg) => (Math.min(Math.abs(h - deg), 360 - Math.abs(h - deg)) < Math.min(Math.abs(h - best), 360 - Math.abs(h - best)) ? deg : best));
+}
+// Complemento de Design (hexa livre vindo do banco, ex. #ffffff):
+// https://github.com/helioricardo/escritorio-virtual-openbot/issues/41#issuecomment-7429619815
+function resolveShirtColor(avatarHue, avatarColor) {
+  if (typeof avatarColor === 'string' && /^#[0-9a-f]{6}$/.test(avatarColor)) {
+    if (EXACT_HEX_TO_SHIRT[avatarColor]) return { shirt: EXACT_HEX_TO_SHIRT[avatarColor] };
+    const { h, s, l } = hexToHsl(avatarColor);
+    if (s < 0.15) {
+      if (l >= 0.8) return { shirt: '#f4f5f7', collar: '#9aa1ab' };
+      if (l >= 0.3) return { shirt: '#c4c8ce' };
+      return { shirt: '#3a3f47' };
+    }
+    return { shirt: HUE_SHIRT[nearestHueDegree(h)] };
+  }
+  if (typeof avatarHue === 'number' && HUE_SHIRT[avatarHue] !== undefined) return { shirt: HUE_SHIRT[avatarHue] };
+  return null; // sem sinal: mantém a camisa de exemplo
+}
+// Aplica a cor real na camisa (3D: materiais próprios do agente, recoloridos
+// no lugar; 2D: a.p.shirt/collar, usados por avatar()). Mangas acompanham a
+// camisa porque, na criação (sitFigure/standFigure), usam o MESMO material
+// quando p.sleeve === p.shirt — sem nenhum código extra aqui.
+function applyAvatarColor(a, avatarHue, avatarColor) {
+  const resolved = resolveShirtColor(avatarHue, avatarColor);
+  if (!resolved) return;
+  if (a.p.shirt !== resolved.shirt) {
+    a.sit.shirtMat.color.set(resolved.shirt); a.stand.shirtMat.color.set(resolved.shirt);
+    a.p.shirt = resolved.shirt;
+  }
+  if (resolved.collar && a.p.collar !== resolved.collar) {
+    a.sit.collarMat.color.set(resolved.collar); a.stand.collarMat.color.set(resolved.collar);
+    a.sit.collar.visible = true; a.stand.collar.visible = true;
+    a.p.collar = resolved.collar;
+  }
 }
 
 // ---------- agentes (aparência, status e atividades: EXEMPLOS) ----------
@@ -846,11 +916,21 @@ function renderUI() {
   });
   const walking = AGENTS.filter((a) => a.walk);
   if (walking.length) { const box = document.createElement('div'); box.className = 'room'; box.innerHTML = `<div class="room-h" style="--c:${STATUS.walking.c}"><i></i><b>Nos corredores</b><small>${walking.length}</small></div>`; walking.forEach((a) => box.append(agentRow(a))); list.append(box); }
-  // Rodapé.
+  // Rodapé (issue #29): quem aguarda Hélio primeiro, depois quem trabalha
+  // (inclui peerWaiting, já "working" no servidor), por último sem tarefa —
+  // empate mantém a ordem de AGENTS (sort estável), sem ordenar por tempo,
+  // para os cards não pularem a cada atualização. Agente a caminho conta
+  // pelo grupo de destino (a.status já muda na saída, em moveTo/teleportTo).
+  const CARD_GROUP = { waiting: 0, working: 1, idle: 2 };
   const cards = el('cards'); cards.innerHTML = '';
-  AGENTS.forEach((a) => {
+  const sortedAgents = AGENTS.map((a, i) => ({ a, i })).sort((p, q) => CARD_GROUP[p.a.status] - CARD_GROUP[q.a.status] || p.i - q.i).map(({ a }) => a);
+  let prevGroup = null;
+  sortedAgents.forEach((a) => {
     const st = a.walk ? 'walking' : a.status, b = document.createElement('button');
-    b.className = 'card' + (filter !== 'all' && a.status !== filter ? ' dim' : ''); b.style.setProperty('--c', STATUS[st].c);
+    const groupStart = prevGroup !== null && prevGroup !== a.status;
+    prevGroup = a.status;
+    b.className = ['card', filter !== 'all' && a.status !== filter ? 'dim' : '', a.status === 'idle' ? 'rest' : '', groupStart ? 'group-start' : ''].filter(Boolean).join(' ');
+    b.style.setProperty('--c', STATUS[st].c);
     if (chatAgent === a) b.setAttribute('aria-current', 'true');
     b.setAttribute('aria-label', `${a.name}, ${STATUS[st].label}, ${where(a)}. Abrir conversa`);
     b.innerHTML = `<span class="av">${avatar(a.p)}</span><b></b><small class="a"><span class="st" style="--c:${STATUS[st].c}">${STATUS[st].label}</span><span class="t"></span></small><small class="w"></small>${st === 'working' || st === 'walking' ? '<span class="bar"><i></i></span>' : ''}`;
@@ -945,11 +1025,28 @@ if (Q.get('demo') === '1') {
     dataMode.className = on ? 'live' : 'demo';
     dataMode.innerHTML = on ? '<i class="dot live"></i>Ao vivo · somente leitura' : '<i class="dot demo"></i>Prévia · dados de exemplo';
   }
+  // Issue #42: na primeira resposta válida, posiciona direto no lugar certo
+  // (mesa/Sala do Hélio/Lounge), sem caminhada — a troca de balde de status
+  // de exemplo para o real não é uma transição de verdade, é a cena abrindo
+  // já no estado correto. Trocas de status depois da carga inicial continuam
+  // andando normalmente (moveTo).
+  let firstRealApplied = false;
+  function teleportTo(a, status, act) {
+    const from = a.seat;
+    if (from.occupant === a) releaseSeat(from);
+    const to = seatOf(a, status);
+    a.status = status; a.act = act;
+    placeSit(a, to);
+    rebalance(poolOfRoom(from.room));
+    syncDesks();
+  }
   function applyRealStatus(list) {
+    const isFirstLoad = !firstRealApplied;
     // Um agente com problema não pode travar a atualização dos demais (issue #38).
-    list.forEach(({ name, status }) => { try {
+    list.forEach(({ name, status, avatarHue, avatarColor }) => { try {
       const a = AGENTS.find((x) => x.name === name);
       if (!a) return;
+      applyAvatarColor(a, avatarHue, avatarColor); // issue #41: independente da posição/sala
       const local = REAL_TO_LOCAL[status] || 'idle';
       if (a.walk) return; // em trânsito: o próximo poll reavalia quando chegar
       if (a.status === local) {
@@ -959,9 +1056,11 @@ if (Q.get('demo') === '1') {
         if (a.act !== REAL_ACT[local]) { a.act = REAL_ACT[local]; renderUI(); }
         return;
       }
-      moveTo(a, local, REAL_ACT[local]);
+      if (isFirstLoad) teleportTo(a, local, REAL_ACT[local]); else moveTo(a, local, REAL_ACT[local]);
     } catch (err) { console.error(`Status real de ${name} não aplicado:`, err); } });
+    firstRealApplied = true;
     setLive(true);
+    renderUI();
   }
   async function pollStatus() {
     try {

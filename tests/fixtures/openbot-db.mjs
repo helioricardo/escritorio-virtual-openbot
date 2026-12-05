@@ -39,7 +39,8 @@ export function buildFixtureDb(path, agents, extra = {}) {
   agents.forEach((agent, i) => {
     const agentId = agent.agentId || `agent-${i}`;
     const threadId = `thread-${i}`;
-    insertAgent.run(agentId, i, JSON.stringify({ name: agent.name }));
+    // Issue #41: avatarHue/avatarColor crus, repassados por readAgentPhases().
+    insertAgent.run(agentId, i, JSON.stringify({ name: agent.name, avatarHue: agent.avatarHue ?? null, avatarColor: agent.avatarColor ?? null }));
     insertThread.run(threadId, agentId, agent.activeTurnId ?? null);
     if (agent.activeTurnId) insertTurn.run(agent.activeTurnId, agent.turnStatus ?? 'running');
     if (agent.waitOpen) insertWait.run(agentId, null);

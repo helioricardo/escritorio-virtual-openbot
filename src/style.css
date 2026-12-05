@@ -129,6 +129,14 @@ button:focus-visible,textarea:focus-visible{outline:3px solid var(--waiting);out
 .card .bar{grid-column:2/-1;height:3px;border-radius:3px;background:rgba(60,48,36,.1);overflow:hidden;margin-top:2px}
 .card .bar i{display:block;height:100%;width:34%;background:var(--c);border-radius:3px;animation:pulse 2.4s ease-in-out infinite}
 .card.dim{opacity:.4}
+/* Issue #29: card esmaecido (sem tarefa) — sem opacity no card nem no texto,
+   para o nome (~8:1) e os textos --muted (~4.6:1) continuarem AA sobre o
+   painel. .dim do filtro é separado e vence quando o filtro está ativo. */
+.card.rest{background:rgba(255,253,249,.38);box-shadow:none}
+.card.rest .av{filter:grayscale(.35);opacity:.8}
+.card.rest b{color:#4b5160}
+.card.rest small.a{color:var(--muted)}
+.card.group-start{margin-left:8px}
 @keyframes pulse{0%{transform:translateX(-100%)}100%{transform:translateX(300%)}}
 @media (prefers-reduced-motion:reduce){.card .bar i{animation:none;width:100%}}
 

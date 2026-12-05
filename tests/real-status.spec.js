@@ -86,3 +86,34 @@ test('indicador "ao vivo" aparece só fora do modo de demonstração, após o pr
   await expect(page.locator('#data-mode')).toContainText('Ao vivo');
   await expect(page.locator('#data-mode .dot')).toHaveClass(/live/);
 });
+
+// Issue #42: na primeira resposta válida de /api/status, o agente aparece
+// direto no lugar certo, sem a animação de caminhada do exemplo até o real.
+test('na carga inicial, um balde de status real diferente do exemplo posiciona direto, sem caminhar', async ({ page }) => {
+  // Dev nasce "working" (mesa da Tech Team) no exemplo; aqui a primeira
+  // resposta real já é "queued" (Sala do Hélio) — bucket diferente do
+  // exemplo desde a 1ª resposta válida. A caminhada da mesa até a Sala do
+  // Hélio leva vários segundos (velocidade fixa, corredores); se tivesse
+  // andado, em 250ms ainda estaria "a caminho" e fora da sala. Com a #42,
+  // já nasce sentado lá, sem nenhum quadro de animação.
+  await mockStatus(page, { Dev: 'queued' });
+  await page.goto('/');
+  await page.waitForTimeout(250);
+  const state = await page.evaluate(() => {
+    const a = window.__office.AGENTS.find((x) => x.name === 'Dev');
+    return { status: a.status, room: a.seat.room, walking: !!a.walk };
+  });
+  expect(state).toEqual({ status: 'waiting', room: 'helio', walking: false });
+});
+
+test('depois da carga inicial, uma troca real de status volta a andar normalmente', async ({ page }) => {
+  const setStatus = await mockStatusDynamic(page, { Dev: 'working' });
+  await page.goto('/');
+  await expect.poll(() => page.evaluate(() => window.__office.AGENTS.find((a) => a.name === 'Dev').status)).toBe('working');
+  setStatus({ Dev: 'queued' });
+  await expect.poll(() => page.evaluate(() => !!window.__office.AGENTS.find((a) => a.name === 'Dev').walk), { timeout: 10000 }).toBe(true);
+  await expect.poll(() => page.evaluate(() => {
+    const a = window.__office.AGENTS.find((x) => x.name === 'Dev');
+    return !a.walk && a.status === 'waiting' && a.seat.room === 'helio';
+  }), { timeout: 25000 }).toBe(true);
+});
