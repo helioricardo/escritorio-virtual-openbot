@@ -60,6 +60,26 @@ Os cartões do rodapé seguem a ordem **aguardando você → trabalhando → sem
 
 ![Rodapé com Tech, Design e Dev trabalhando à esquerda e Bot, QA e DevOps esmaecidos à direita](docs/readme/rodape.jpg)
 
+### O que cada agente está fazendo, nas palavras dele
+
+Em vez de um “Em atividade” genérico, a cena mostra a **frase real** de cada agente:
+
+- **Trabalhando:** a última linha de status que o próprio agente escreveu no OpenBot, como “Vou adicionar à main a seção da #22 no README…”.
+- **Aguardando você:** o texto da pergunta que ele fez e espera que você responda.
+- **Sem frase disponível:** volta ao texto genérico de antes (“Em atividade”).
+
+Na planta, para não poluir a cena, a frase de quem está **trabalhando** só aparece ao passar o mouse sobre o agente ou ao clicar nele; a de quem **aguarda você** aparece sempre. No rodapé, a frase aparece em todos os cartões. Frases longas são cortadas com “…”, e clicar no agente ou no cartão abre o painel da conversa com o texto completo.
+
+O ponto colorido ao lado do nome também indica o **frescor** da atividade: quando o agente acabou de fazer algo, o ponto tem a cor dele; se ele segue trabalhando sem nada novo, o ponto vai apagando até perto do cinza de “sem tarefa” em cerca de 10 minutos.
+
+![Tech Team com o mouse sobre o Design: acima dele aparece a frase real “Vou adicionar à main a seção da #22 no README, com prints d…”; o ponto do Design está rosa, na cor dele](docs/readme/atividade-cena.jpg)
+
+<sub>Mouse sobre o Design, no Tech Team: a frase aparece acima do rótulo. O ponto do Design e o do Tech estão na cor de cada um (atividade recente). No rodapé, o Dev mostra a frase dele cortada com “…”.</sub>
+
+<img src="docs/readme/atividade-popup.jpg" alt="Painel da conversa com o Design mostrando a frase completa: Trabalhando — Vou adicionar à main a seção da #22 no README, com prints do commit b0c4cc6 rodando com dados reais. Começo vendo como a frase e o gradiente aparecem na cena." width="370">
+
+<sub>Ao clicar, o painel da conversa mostra a frase completa.</sub>
+
 ### Cor real de cada agente
 
 A camisa de cada personagem usa a cor do avatar escolhida no OpenBot, ajustada para uma paleta legível na cena. Assim, o Tech de azul-céu, o QA de violeta ou o Financeiro de amarelo são reconhecíveis à distância — inclusive no avatar dos cartões.
