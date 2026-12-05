@@ -64,9 +64,9 @@ test.describe('readAgentPhases (leitura direta do openbot.db)', () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
-  function phaseOf(agents) {
+  function phaseOf(agents, extra) {
     const dbPath = join(dir, 'fixture.db');
-    buildFixtureDb(dbPath, agents);
+    buildFixtureDb(dbPath, agents, extra);
     const [result] = readAgentPhases(dbPath, NOW);
     return result.phase;
   }
@@ -181,6 +181,103 @@ test.describe('readAgentPhases (leitura direta do openbot.db)', () => {
         },
       ]),
     ).toBe('working');
+  });
+
+  // Issue #26 (ADR 0001, "sinal de aguardo de outro agente", peerWaiting):
+  // quem delega uma tarefa pelo canal (channel_assign/channel_transfer) e
+  // ainda não recebeu o resultado fica na própria mesa — nem Sala do Hélio,
+  // nem Lounge. Sinal 1: projection_channel_tasks, task_json.dependencies
+  // apontando para uma tarefa de outro agente ainda não completed/cancelled.
+  test('"working" (peerWaiting via tarefa de canal): dono de uma tarefa com dependência pendente de outro agente', () => {
+    expect(
+      phaseOf([{ name: 'Tech', agentId: 'agent-tech' }], {
+        channelTasks: [
+          { taskId: 'task-pai', ownerAgentId: 'agent-tech', dependencies: ['task-filho'], state: 'running' },
+          { taskId: 'task-filho', ownerAgentId: 'agent-devops', dependencies: [], state: 'running' },
+        ],
+      }),
+    ).toBe('working');
+  });
+
+  // Caso de borda: a dependência já foi resolvida (completed) — não é mais
+  // aguardo, mesmo que a tarefa-pai ainda exista com a lista de dependências.
+  test('não é "working" por peerWaiting quando a tarefa dependida já está "completed"', () => {
+    expect(
+      phaseOf([{ name: 'Tech', agentId: 'agent-tech' }], {
+        channelTasks: [
+          { taskId: 'task-pai', ownerAgentId: 'agent-tech', dependencies: ['task-filho'], state: 'running' },
+          { taskId: 'task-filho', ownerAgentId: 'agent-devops', dependencies: [], state: 'completed' },
+        ],
+      }),
+    ).toBe('stopped');
+  });
+
+  // Caso de borda: dependência cancelada também não é aguardo (mesmo
+  // tratamento de "resolvida" que "completed").
+  test('não é "working" por peerWaiting quando a tarefa dependida está "cancelled"', () => {
+    expect(
+      phaseOf([{ name: 'Tech', agentId: 'agent-tech' }], {
+        channelTasks: [
+          { taskId: 'task-pai', ownerAgentId: 'agent-tech', dependencies: ['task-filho'], state: 'running' },
+          { taskId: 'task-filho', ownerAgentId: 'agent-devops', dependencies: [], state: 'cancelled' },
+        ],
+      }),
+    ).toBe('stopped');
+  });
+
+  // Sinal 2: conversa direta via send_message (fora de canal), cruzando
+  // projection_mailbox_messages (sender_agent_id, expectsReply,
+  // reply_to_message_id) com projection_deliveries (recipient_agent_id)
+  // pelo message_id — caso real validado pelo Tech (Bot aguardando o
+  // WhatsApp Orchestrator responder a um pedido).
+  test('"working" (peerWaiting via mensagem direta): mandou mensagem a outro agente, espera resposta, ainda sem resposta', () => {
+    expect(
+      phaseOf([{ name: 'Bot', agentId: 'agent-bot' }], {
+        mailboxMessages: [{ messageId: 'msg-1', senderAgentId: 'agent-bot', recipientAgentId: 'agent-whatsapp', createdAt: iso(2 * 60_000) }],
+      }),
+    ).toBe('working');
+  });
+
+  // Caso de borda: expectsReply: false (ex.: um relatório de status) não é
+  // aguardo, mesmo sem nenhuma resposta ligada a ela.
+  test('não é "working" por peerWaiting quando a mensagem tem expectsReply: false', () => {
+    expect(
+      phaseOf([{ name: 'Bot', agentId: 'agent-bot' }], {
+        mailboxMessages: [
+          { messageId: 'msg-1', senderAgentId: 'agent-bot', recipientAgentId: 'agent-whatsapp', expectsReply: false, createdAt: iso(2 * 60_000) },
+        ],
+      }),
+    ).toBe('stopped');
+  });
+
+  // Caso de borda: a mensagem já foi respondida (existe uma mensagem com
+  // reply_to_message_id apontando para ela) — deixa de ser aguardo.
+  test('não é "working" por peerWaiting quando a mensagem já foi respondida', () => {
+    expect(
+      phaseOf([{ name: 'Bot', agentId: 'agent-bot' }], {
+        mailboxMessages: [
+          { messageId: 'msg-1', senderAgentId: 'agent-bot', recipientAgentId: 'agent-whatsapp', createdAt: iso(10 * 60_000) },
+          { messageId: 'msg-2', senderAgentId: 'agent-whatsapp', replyToMessageId: 'msg-1', expectsReply: false, createdAt: iso(2 * 60_000) },
+        ],
+      }),
+    ).toBe('stopped');
+  });
+
+  // Caso de borda explícito pedido pela #26: peerWaiting nunca sobrepõe o
+  // aguardo de Hélio — se o mesmo agente também tem uma pergunta pendente
+  // (awaitingAnswer) ou um agent_waits aberto, a fase continua "blocked".
+  test('peerWaiting não sobrepõe o aguardo de Hélio: pergunta pendente do próprio agente ainda vence (blocked)', () => {
+    expect(
+      phaseOf(
+        [{ name: 'Tech', agentId: 'agent-tech', activeTurnId: 'turn-1', messages: [{ itemType: 'question_prompt', createdAt: iso(2 * 60_000) }] }],
+        {
+          channelTasks: [
+            { taskId: 'task-pai', ownerAgentId: 'agent-tech', dependencies: ['task-filho'], state: 'running' },
+            { taskId: 'task-filho', ownerAgentId: 'agent-devops', dependencies: [], state: 'running' },
+          ],
+        },
+      ),
+    ).toBe('blocked');
   });
 
   test('"working": sem turno ativo, mas com evidência recente de trabalho (STATUS_WINDOW_MS, 10min)', () => {

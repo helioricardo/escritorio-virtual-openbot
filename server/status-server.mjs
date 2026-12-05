@@ -37,12 +37,12 @@ function isRecent(isoValue, windowMs, nowMs) {
 // turn ported OVO's `derivePhase()`), one condition per phase, evaluated in
 // order; the first match wins.
 export function derivePhase(signals, nowMs = Date.now(), windows = PHASE_WINDOWS) {
-  const { waits, awaitingAnswer, restartAt, active, usageAt, lastActivityAt, deliveryAt, session } = signals;
+  const { waits, awaitingAnswer, restartAt, active, peerWaiting, usageAt, lastActivityAt, deliveryAt, session } = signals;
   const recentWork = [usageAt, lastActivityAt, deliveryAt].some((v) => isRecent(v, windows.STATUS_WINDOW_MS, nowMs));
   const warm = [usageAt, lastActivityAt, deliveryAt].some((v) => isRecent(v, windows.SESSION_STALE_MS, nowMs));
   if (waits || awaitingAnswer) return 'blocked';
   if (isRecent(restartAt, windows.RESTART_WINDOW_MS, nowMs)) return 'restarting';
-  if (active || recentWork) return 'working';
+  if (active || recentWork || peerWaiting) return 'working';
   if (session && session.state === 'active' && (isRecent(session.updatedAt, windows.READY_WINDOW_MS, nowMs) || warm)) return 'ready';
   if (session) return 'idle';
   return 'stopped';
@@ -71,6 +71,41 @@ export function readAgentPhases(dbPath, nowMs = Date.now(), windows = PHASE_WIND
         .all()
         .map((r) => r.agentId),
     );
+    // Issue #26, sinal 1 (delegação por canal, channel_assign/channel_transfer):
+    // cada linha de projection_channel_tasks é uma tarefa com ownerAgentId,
+    // state e dependencies (ids de outras tarefas) dentro de task_json. Lida
+    // uma vez só e montada em mapa, para achar sem reconsultar por agente.
+    const taskById = new Map(
+      db
+        .prepare('SELECT task_id AS taskId, task_json AS taskJson FROM projection_channel_tasks')
+        .all()
+        .map((r) => [r.taskId, JSON.parse(r.taskJson)]),
+    );
+    const peerWaitingViaTask = (aid) =>
+      [...taskById.values()].some(
+        (task) =>
+          task.ownerAgentId === aid &&
+          (task.dependencies ?? []).some((depId) => {
+            const dep = taskById.get(depId);
+            return dep && dep.ownerAgentId !== aid && dep.state !== 'completed' && dep.state !== 'cancelled';
+          }),
+      );
+    // Issue #26, sinal 2 (conversa direta via send_message, fora de canal):
+    // o remetente de uma mensagem entregue a outro agente, com resposta
+    // esperada (message_json.expectsReply, cujo padrão é true quando o
+    // campo não aparece) e ainda sem nenhuma mensagem respondendo a ela
+    // (reply_to_message_id), está aguardando esse outro agente responder.
+    const peerWaitingViaMessage = (aid) =>
+      db
+        .prepare(
+          `SELECT 1 FROM projection_mailbox_messages m
+           JOIN projection_deliveries d ON d.message_id = m.message_id
+           WHERE m.sender_agent_id = ?
+             AND COALESCE(json_extract(m.message_json, '$.expectsReply'), 1) = 1
+             AND NOT EXISTS (SELECT 1 FROM projection_mailbox_messages r WHERE r.reply_to_message_id = m.message_id)
+           LIMIT 1`,
+        )
+        .get(aid) != null;
     return agentRows.map((row) => {
       const aid = row.agent_id;
       const name = JSON.parse(row.agent_json).name || '';
@@ -126,6 +161,10 @@ export function readAgentPhases(dbPath, nowMs = Date.now(), windows = PHASE_WIND
       // perguntas seguiam abertas no app ("Responder") com resolution NULL.
       // Exigir turno "running" tirava esses agentes da Sala do Hélio.
       const awaitingAnswer = pendingAgents.has(aid);
+      // peerWaiting: aguarda outro agente (não Hélio) — fica na própria
+      // mesa (contribui para "working"), nunca sobrepõe o aguardo de
+      // Hélio (waits/awaitingAnswer, checados primeiro em derivePhase()).
+      const peerWaiting = peerWaitingViaTask(aid) || peerWaitingViaMessage(aid);
       const sessionRow = db
         .prepare(
           `SELECT s.state AS state, s.updated_at AS updatedAt FROM projection_provider_sessions s
@@ -133,7 +172,11 @@ export function readAgentPhases(dbPath, nowMs = Date.now(), windows = PHASE_WIND
            WHERE t.agent_id = ? ORDER BY s.last_event_sequence DESC LIMIT 1`,
         )
         .get(aid);
-      const phase = derivePhase({ waits, awaitingAnswer, restartAt, active, usageAt, lastActivityAt, deliveryAt, session: sessionRow }, nowMs, windows);
+      const phase = derivePhase(
+        { waits, awaitingAnswer, restartAt, active, peerWaiting, usageAt, lastActivityAt, deliveryAt, session: sessionRow },
+        nowMs,
+        windows,
+      );
       return { name, phase };
     });
   } finally {
