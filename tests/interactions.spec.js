@@ -1,4 +1,11 @@
 import { test, expect } from '@playwright/test';
+import { mockStatus } from './fixtures/status.mjs';
+
+// Sem mock, /api/status bate no servidor real (openbot.db ao vivo): os
+// status dos agentes mudam de verdade durante o teste, sem relação com o
+// que cada caso aqui exercita (chat, rodapé, teclado), e quebram a asserção
+// "nada muda" de forma imprevisível. Mockado, fica determinístico (issue #44).
+test.beforeEach(async ({ page }) => { await mockStatus(page); });
 
 test.describe('conversa (r3)', () => {
   test('(r3-a) clicar num agente sem conversa aberta abre a janela minimizada', async ({ page }) => {
@@ -67,9 +74,7 @@ test.describe('rodapé rolável (r3)', () => {
     const before = await cards.evaluate((el) => el.scrollLeft);
     await cards.hover();
     await page.mouse.wheel(0, 300);
-    await page.waitForTimeout(200);
-    const after = await cards.evaluate((el) => el.scrollLeft);
-    expect(after).toBeGreaterThan(before);
+    await expect.poll(() => cards.evaluate((el) => el.scrollLeft)).toBeGreaterThan(before);
   });
 });
 
@@ -88,21 +93,31 @@ test.describe('demonstração só por parâmetro (r3-e)', () => {
     await page.goto('/?demo=1');
     const before = await page.evaluate(() => window.__office.AGENTS.map((a) => ({ status: a.status, walking: !!a.walk })));
     await page.keyboard.press('d');
-    await page.waitForTimeout(200);
-    const after = await page.evaluate(() => window.__office.AGENTS.map((a) => ({ status: a.status, walking: !!a.walk })));
-    expect(after).not.toEqual(before);
+    await expect.poll(() => page.evaluate(() => window.__office.AGENTS.map((a) => ({ status: a.status, walking: !!a.walk })))).not.toEqual(before);
     await expect(page.locator('#toast')).toHaveClass(/show/);
   });
 
   test('a tecla D é ignorada enquanto se digita na conversa', async ({ page }) => {
+    // O modo demo também tem um setInterval(demoStep, 8000) independente da
+    // tecla D. Sob carga de CPU este teste (navegação + 2 cliques + foco) pode
+    // passar de 8 s de relógio real, e esse avanço natural muda os status "do
+    // nada", imitando o próprio bug que o teste verifica (achado do QA, PR
+    // #57). Congelar o relógio da página faz esse timer nunca disparar aqui,
+    // isolando o teste de qualquer coisa que não seja a tecla pressionada.
+    await page.clock.install();
+    await page.clock.pauseAt(Date.now()); // install() por si só ainda deixa o tempo correr normal
     await page.goto('/?demo=1');
     await page.getByRole('button', { name: /^Bot, Trabalhando\./ }).click();
     await page.getByRole('button', { name: 'Restaurar conversa' }).click();
+    const chatText = page.locator('#chat-text');
+    // Abrir a conversa não foca o textarea sozinho; é preciso clicar e
+    // confirmar o foco antes de digitar, senão a tecla pode cair fora do
+    // textarea (e.target.closest('textarea') não casa) e disparar o passo.
+    await chatText.click();
+    await expect(chatText).toBeFocused();
     const before = await page.evaluate(() => window.__office.AGENTS.map((a) => a.status));
-    await page.locator('#chat-text').pressSequentially('d');
-    await page.waitForTimeout(200);
-    const after = await page.evaluate(() => window.__office.AGENTS.map((a) => a.status));
-    expect(after).toEqual(before);
+    await chatText.pressSequentially('d');
+    await expect.poll(() => page.evaluate(() => window.__office.AGENTS.map((a) => a.status))).toEqual(before);
   });
 });
 
