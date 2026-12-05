@@ -832,7 +832,44 @@ function focusAgent(a) {
   const p = (a.walk ? a.stand.g : a.sit.g).position;
   frame(p.x - 3.4, p.x + 3.4, p.z - 2.6, p.z + 2.6, { maxZoom: 2.6 });
 }
+
+// ---------- issue #53: câmera segue o agente selecionado ----------
+// Independente do popup de chat (chatAgent). Começa com um enquadramento
+// suave (mesmo nível de zoom de focusRoom/frame, pela sala atual do agente)
+// e depois só desloca alvo/posição pelo delta de movimento do agente a cada
+// quadro, sem recalcular o zoom — assim um zoom manual (roda/pinça) durante
+// o seguimento não é desfeito no próximo quadro.
+let followedAgent = null, followPos = null;
+function agentPos(a) { return (a.walk ? a.stand.g : a.sit.g).position; }
+function startFollow(a) {
+  followedAgent = a; followPos = agentPos(a).clone();
+  const room = ROOMS[a.walk ? a.walk.to.room : a.seat.room], p = followPos;
+  const w = (room.x[1] - room.x[0]) / 2, d = (room.z[1] - room.z[0]) / 2;
+  frame(p.x - w, p.x + w, p.z - d, p.z + d, { h: mode === '3d' ? 2.7 : 0.4 });
+}
+function stopFollow() { followedAgent = null; followPos = null; }
+function toggleFollow(a) { if (followedAgent === a) stopFollow(); else startFollow(a); }
+// Clique no agente na cena (pílula ou avatar): abre o chat e alterna o
+// seguimento, sempre as duas coisas juntas (o popup é independente do modo
+// seguir depois disso, mas o clique que liga o seguimento é o mesmo clique
+// que abre o chat). Ao LIGAR o seguimento, pula o focusAgent() de sempre do
+// openChat (zoom mais fechado, por rAF) pra não competir com o enquadramento
+// de nível de sala do próprio startFollow() no mesmo clique.
+function selectAgentInScene(a) {
+  const willFollow = followedAgent !== a;
+  openChat(a, !willFollow);
+  toggleFollow(a);
+}
+function updateFollow() {
+  if (!followedAgent || tw) return; // deixa a transição inicial terminar antes de passar a só acompanhar
+  const p = agentPos(followedAgent);
+  if (p.equals(followPos)) return;
+  const delta = p.clone().sub(followPos);
+  controls.target.add(delta); camera.position.add(delta);
+  followPos.copy(p);
+}
 function rotate(step) {
+  stopFollow(); // issue #53: giro é uma interação de câmera, desconecta o seguimento
   azimuth += step;
   const d = camera.position.clone().sub(controls.target);
   d.applyAxisAngle(new THREE.Vector3(0, 1, 0), step);
@@ -853,7 +890,7 @@ AGENTS.forEach((a) => {
   a.tag = document.createElement('div'); a.tag.className = 'tag';
   a.tag.innerHTML = '<span class="act"></span><button class="pill"><i class="dot"></i><span></span></button>';
   a.tag.querySelector('.pill span').textContent = a.name;
-  a.tag.querySelector('.pill').onclick = () => openChat(a, true);
+  a.tag.querySelector('.pill').onclick = () => selectAgentInScene(a);
   labels.append(a.tag);
 });
 // Selo "+N" (issue #38): agentes além das posições em pé ficam ocultos e são
@@ -954,7 +991,7 @@ function renderUI() {
     const box = document.createElement('div'); box.className = 'room';
     const extra = roomDesks.length ? `${free} ${free === 1 ? 'mesa livre' : 'mesas livres'}` : r.note;
     box.innerHTML = `<button class="room-h" style="--c:${r.c}"><i></i><b>${r.name}</b><small>${here.length} agora · ${extra}</small></button>`;
-    box.querySelector('.room-h').onclick = () => focusRoom(id, 650);
+    box.querySelector('.room-h').onclick = () => { stopFollow(); focusRoom(id, 650); }; // issue #53: focar uma sala é outra interação de câmera
     here.forEach((a) => box.append(agentRow(a)));
     if (!here.length) { const e = document.createElement('div'); e.className = 'empty-row'; e.textContent = id === 'helio' ? 'Ninguém aguardando você' : id === 'lounge' ? 'Ninguém sem tarefa' : 'Ninguém na sala agora'; box.append(e); }
     list.append(box);
@@ -1041,7 +1078,7 @@ function openChat(a, focus, expand = false) {
   if (focus) requestAnimationFrame(() => focusAgent(a));
 }
 el('chat-close').onclick = () => { el('p-chat').hidden = true; chatAgent = null; document.body.classList.remove('chat-open'); renderUI(); };
-addEventListener('keydown', (e) => { if (e.key === 'Escape' && !el('p-chat').hidden) el('chat-close').click(); });
+addEventListener('keydown', (e) => { if (e.key !== 'Escape') return; if (!el('p-chat').hidden) el('chat-close').click(); stopFollow(); /* issue #53 */ });
 document.querySelectorAll('.min').forEach((b) => (b.onclick = () => {
   const p = el(b.dataset.min), min = !p.classList.toggle('is-min');
   b.textContent = min ? '–' : '+'; b.setAttribute('aria-expanded', String(min));
@@ -1159,7 +1196,16 @@ function hit(e) { ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerH
   const h = ray.intersectObjects(clickables, false).find((i) => shown(i.object)); return h && h.object.userData.agent; }
 function hitRoom() { const h = ray.intersectObjects(roomLabels, false)[0]; return h && h.object.userData.room; }
 renderer.domElement.addEventListener('pointerdown', (e) => (down = [e.clientX, e.clientY]));
-renderer.domElement.addEventListener('pointerup', (e) => { if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 6) { const a = hit(e); if (a) openChat(a, true); else { const r = hitRoom(); if (r) focusRoom(r, 650); } } down = null; });
+renderer.domElement.addEventListener('pointerup', (e) => {
+  if (down) {
+    if (Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 6) {
+      const a = hit(e);
+      if (a) selectAgentInScene(a); // issue #53: mesmo clique abre o chat e marca/desmarca o seguimento
+      else { const r = hitRoom(); if (r) focusRoom(r, 650); stopFollow(); } // sala ou vazio: desconecta
+    } else stopFollow(); // arrastar (pan) é outra interação de câmera: desconecta
+  }
+  down = null;
+});
 // Issue #22: mouseover no avatar 3D revela a frase de atividade (.hovered),
 // igual ao mouseover na própria pílula do rótulo (CSS :hover, src/style.css).
 let hoveredAgent = null;
@@ -1170,7 +1216,10 @@ function setHovered(a) {
   hoveredAgent?.tag.classList.add('hovered');
 }
 renderer.domElement.addEventListener('pointermove', (e) => {
-  if (down) return;
+  if (down) {
+    if (Math.hypot(e.clientX - down[0], e.clientY - down[1]) >= 6) stopFollow(); // issue #53: arrastando (pan), desconecta já durante o gesto
+    return;
+  }
   const a = hit(e);
   renderer.domElement.style.cursor = a || hitRoom() ? 'pointer' : '';
   setHovered(a);
@@ -1194,7 +1243,7 @@ overview(0);
 if (Q.get('focus')) focusRoom(Q.get('focus'), 0);
 if (Q.get('chat')) { openChat(byId[Q.get('chat')], false, true); if (Q.get('chatmin')) minimize('p-chat'); focusAgent(byId[Q.get('chat')]); if (tw) { stepTween(tw.t0 + tw.ms); } }
 if (Q.get('walk')) { const [id, st] = Q.get('walk').split(':'); const a = byId[id]; moveTo(a, st, st === 'working' ? a.work || a.act : 'Aguardando sua aprovação'); const t = +(Q.get('t') || 2.5); for (let i = 0; i < t * 30; i++) a.walk && stepWalk(a, 1 / 30); }
-window.__office = { renderer, scene, camera, controls, AGENTS, POOLS, moveTo, focusRoom, overview, openChat, rotate, setMode: (m) => { mode = m; applyMode(); overview(0); }, get tw() { return tw; } };
+window.__office = { renderer, scene, camera, controls, AGENTS, POOLS, moveTo, focusRoom, overview, openChat, rotate, setMode: (m) => { mode = m; applyMode(); overview(0); }, get tw() { return tw; }, get followedAgent() { return followedAgent; } };
 
 let last = 0, prev = performance.now();
 renderer.setAnimationLoop((now) => {
@@ -1202,6 +1251,7 @@ renderer.setAnimationLoop((now) => {
   if (now - last > 120) { last = now; screens.forEach((s) => s.live && drawScreen(s, now / 1000)); }
   if (!Q.has('freeze')) AGENTS.forEach((a) => a.walk && stepWalk(a, dt));
   stepTween(now);
+  updateFollow(); // issue #53
   controls.update();
   cutaway();
   renderer.render(scene, camera);
