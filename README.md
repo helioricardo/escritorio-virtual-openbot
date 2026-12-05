@@ -80,6 +80,12 @@ O ponto colorido ao lado do nome também indica o **frescor** da atividade: quan
 
 <sub>Ao clicar, o painel da conversa mostra a frase completa.</sub>
 
+O ponto continua na cor do agente **também enquanto ele caminha** entre a mesa, a Sala do Hélio e o Lounge, com o mesmo apagar gradual de quando está sentado. Antes, todo agente em trânsito ficava com o ponto azul fixo. A etiqueta “A caminho: …” continua azul, para indicar o deslocamento.
+
+![QA e Design caminhando para o Lounge: as etiquetas “A caminho: Lounge” são azuis, e o ponto ao lado do nome está violeta no QA e rosa no Design, a cor de cada um](docs/readme/icone-caminhada.jpg)
+
+<sub>Caminhada provocada na captura, com os agentes e as cores reais: QA (violeta) e Design (rosa) seguem para o Lounge com o ponto na cor de cada um.</sub>
+
 ### Cor real de cada agente
 
 A camisa de cada personagem usa a cor do avatar escolhida no OpenBot, ajustada para uma paleta legível na cena. Assim, o Tech de azul-céu, o QA de violeta ou o Financeiro de amarelo são reconhecíveis à distância — inclusive no avatar dos cartões.
