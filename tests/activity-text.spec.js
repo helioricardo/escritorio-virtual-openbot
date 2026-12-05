@@ -57,7 +57,7 @@ test('"ativo": a frase fica oculta na cena por padrão; mouseover na pílula rev
   await page.goto('/');
   await expect.poll(() => tagActDisplay(page, 'Dev'), POLL).toBe('none');
   expect(await tagActText(page, 'Dev')).toBe('Rodando os testes antes do commit.'); // o texto já está lá, só oculto por CSS
-  await page.getByRole('button', { name: /^Abrir conversa com Dev —/ }).hover();
+  await page.getByRole('button', { name: /^Seguir Dev —/ }).hover();
   await expect.poll(() => tagActDisplay(page, 'Dev'), POLL).toBe('block');
 });
 
@@ -65,7 +65,8 @@ test('"ativo": clicar no agente também revela a frase na cena (fica selecionado
   await mockStatus(page, {}, { Dev: { activityText: 'Rodando os testes antes do commit.', activityAt: new Date().toISOString() } });
   await page.goto('/');
   await expect.poll(() => tagActDisplay(page, 'Dev'), POLL).toBe('none');
-  await page.getByRole('button', { name: /^Abrir conversa com Dev —/ }).click();
+  await page.getByRole('button', { name: /^Seguir Dev —/ }).click();
+  await page.mouse.move(5, 5); // a frase continua visível depois de sair da pílula
   await expect.poll(() => tagActDisplay(page, 'Dev'), POLL).toBe('block');
 });
 
