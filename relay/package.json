@@ -1,0 +1,11 @@
+{
+  "name": "escritorio-relay",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Proxy restrito entre o escritorio-dev e a API local de automação do OpenBot (issue #21).",
+  "scripts": {
+    "start": "node relay.mjs",
+    "test": "node --test tests/relay.spec.js"
+  }
+}
