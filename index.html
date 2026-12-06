@@ -33,7 +33,7 @@
   </div>
 </section>
 
-<!-- Painel flutuante: conversa (mockup, sem envio) -->
+<!-- Painel flutuante: conversa -->
 <section class="panel chat" id="p-chat" role="dialog" aria-modal="false" aria-labelledby="chat-name" hidden>
   <header class="ph">
     <span class="av lg" id="chat-av" aria-hidden="true"></span>
@@ -42,10 +42,9 @@
     <button class="x" id="chat-close" aria-label="Fechar conversa">×</button>
   </header>
   <div class="pbody">
-    <p class="notice">Mockup visual. Nenhuma mensagem é lida nem enviada de verdade.</p>
     <div class="msgs" id="chat-msgs"></div>
     <label class="composer"><span>Mensagem</span><textarea id="chat-text" rows="3"></textarea></label>
-    <div class="crow"><small>Envio real fica para um lote futuro</small><button disabled aria-disabled="true">Enviar</button></div>
+    <div class="crow"><small id="chat-hint">Enter envia · Shift+Enter quebra linha</small><button id="chat-send" type="button">Enviar</button></div>
   </div>
 </section>
 
