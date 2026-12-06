@@ -115,6 +115,28 @@ test('envio bem-sucedido repassa só deliveryId e status, nunca o token', async 
   });
 });
 
+test('envio inclui clientMessageId (UUID), exigido pela API de automação do OpenBot', async () => {
+  const seenClientMessageIds = [];
+  await withFixture((req, res, body) => {
+    seenClientMessageIds.push(body.clientMessageId);
+    res.writeHead(202, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ deliveries: [{ id: 'd1', status: 'queued' }] }));
+  }, {}, async ({ relay }) => {
+    const fire = () => fetch(`${baseUrl(relay)}/relay/messages`, {
+      method: 'POST',
+      headers: { 'x-relay-secret': 'segredo-de-teste', 'content-type': 'application/json' },
+      body: JSON.stringify({ agentId: 'agent-permitido', text: 'oi' }),
+    });
+    await fire();
+    await fire();
+
+    const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    assert.equal(seenClientMessageIds.length, 2);
+    for (const id of seenClientMessageIds) assert.match(id, uuidPattern);
+    assert.notEqual(seenClientMessageIds[0], seenClientMessageIds[1]);
+  });
+});
+
 test('consulta de entrega repassa status/answer/error filtrados', async () => {
   await withFixture((req, res) => {
     res.writeHead(200, { 'content-type': 'application/json' });

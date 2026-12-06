@@ -1,5 +1,5 @@
 import { createServer } from 'node:http';
-import { timingSafeEqual } from 'node:crypto';
+import { timingSafeEqual, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
@@ -65,10 +65,13 @@ async function readJsonBody(req, maxBytes = 16 * 1024) {
 }
 
 async function postAutomationMessage(config, agentId, text) {
+  // A API de automação do OpenBot exige clientMessageId (um UUID) no corpo;
+  // sem ele, responde 400 "clientMessageId is invalid" (achado do DevOps ao
+  // implantar o PR #60 — confirmado contra a API real, com e sem o campo).
   const res = await fetch(new URL(`v1/agents/${agentId}/messages`, config.automationUrl), {
     method: 'POST',
     headers: { authorization: `Bearer ${config.automationToken}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ text }),
+    body: JSON.stringify({ text, clientMessageId: randomUUID() }),
   });
   const bodyText = await res.text();
   let body = null;
