@@ -19,11 +19,11 @@ Dez agentes em seis ambientes: Sala do Hélio, Sala do Bot, Lounge, Tech Team, �
 
 ![Tech Team em foco: Design, Dev e Tech trabalhando nas suas mesas](docs/readme/tech-team.jpg)
 
-### Seguir um agente com a câmera
+### Selecionar um agente: câmera, rodapé e conversa juntos
 
-Clique (ou toque) num agente na planta para **segui-lo**: ele fica marcado e a câmera passa a acompanhá-lo, com o enquadramento de uma sala, inclusive enquanto ele caminha entre a mesa, a Sala do Hélio e o Lounge. Dá para aproximar ou afastar com a roda do mouse ou a pinça sem perder o agente de vista.
+Clique (ou toque) num agente — **na planta ou no cartão dele no rodapé** — para selecioná-lo. Uma única seleção faz tudo ao mesmo tempo: o agente fica marcado na cena, o cartão dele fica destacado no rodapé, a conversa com ele abre no painel e a câmera passa a **segui-lo**, com o enquadramento de uma sala, esteja ele parado ou caminhando entre a mesa, a Sala do Hélio e o Lounge. Dá para aproximar ou afastar com a roda do mouse ou a pinça sem perder o agente de vista. Escolher outro agente, por qualquer um dos dois lugares, troca tudo de uma vez — nunca ficam dois agentes selecionados.
 
-O seguimento termina ao clicar de novo no agente, clicar em outro agente, numa sala ou num espaço vazio, arrastar a planta, girar, usar **Visão geral** ou apertar **Esc**. Seguir e conversar são ações separadas: a conversa abre pelo cartão do rodapé ou pela lista de salas, e abri-la não mexe na câmera.
+**Esc** desfaz a seleção inteira: para o seguimento e fecha a conversa. Clicar de novo no agente, numa sala ou num espaço vazio, arrastar a planta, girar ou usar **Visão geral** param só a câmera; a conversa continua aberta. Pela lista de salas, clicar num agente abre a conversa sem mover a câmera.
 
 <sub>Sem print: o seguimento é um movimento de câmera e não aparece numa imagem parada.</sub>
 
@@ -76,7 +76,7 @@ Em vez de um “Em atividade” genérico, a cena mostra a **frase real** de cad
 - **Aguardando você:** o texto da pergunta que ele fez e espera que você responda.
 - **Sem frase disponível:** volta ao texto genérico de antes (“Em atividade”).
 
-Na planta, para não poluir a cena, a frase de quem está **trabalhando** só aparece ao passar o mouse sobre o agente ou enquanto ele está marcado (seguido pela câmera); a de quem **aguarda você** aparece sempre. No rodapé, a frase aparece em todos os cartões. Frases longas são cortadas com “…”, e clicar no cartão do rodapé (ou no agente na lista de salas) abre o painel da conversa com o texto completo.
+Na planta, para não poluir a cena, a frase de quem está **trabalhando** só aparece ao passar o mouse sobre o agente ou enquanto ele está selecionado; a de quem **aguarda você** aparece sempre. No rodapé, a frase aparece em todos os cartões. Frases longas são cortadas com “…”, e selecionar o agente (na planta, no cartão do rodapé ou na lista de salas) abre o painel da conversa com o texto completo.
 
 O ponto colorido ao lado do nome também indica o **frescor** da atividade: quando o agente acabou de fazer algo, o ponto tem a cor dele; se ele segue trabalhando sem nada novo, o ponto vai apagando até perto do cinza de “sem tarefa” em cerca de 10 minutos.
 
