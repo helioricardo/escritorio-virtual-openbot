@@ -48,5 +48,5 @@ export default defineConfig({
   base: '/escritorio-dev/',
   plugins: [statusServerPlugin()],
   server: { proxy },
-  preview: { proxy },
+  preview: { proxy, allowedHosts: ['apps.helioricardo.cloud'] },
 });
