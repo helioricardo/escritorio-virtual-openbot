@@ -256,6 +256,24 @@ test('POST /agents/:name/messages envia ao relay com X-Relay-Secret sem expor o 
   );
 });
 
+test('POST /agents/:name/messages rejeita confirmação do relay sem ID de entrega', async () => {
+  await withServer(
+    (_req, res) => {
+      res.writeHead(202, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ deliveryId: null, status: 'queued' }));
+    },
+    async ({ url }) => {
+      const res = await fetch(`${url}/agents/Dev/messages`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ text: 'Oi' }),
+      });
+      assert.equal(res.status, 502);
+      assert.deepEqual(await res.json(), { error: 'O relay não confirmou a entrega da mensagem.' });
+    },
+  );
+});
+
 test('POST /agents/:name/messages rejeita texto vazio e trata erro do relay sem vazar segredo', async () => {
   await withServer(
     (_req, res) => {

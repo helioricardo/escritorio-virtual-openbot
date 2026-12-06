@@ -1065,7 +1065,8 @@ document.querySelectorAll('[data-filter]').forEach((b) => (b.onclick = () => {
 const isDemo = Q.get('demo') === '1';
 const apiUrl = (path) => new URL(path, document.baseURI);
 let chatAgent = null;
-const chatSessionMsgs = new Map(); // agent.name -> [{ role, text, createdAt, pending?, error? }]
+let chatHistory;
+const chatSessionMsgs = new Map(); // agent.name -> mensagens locais
 const chatDeliveries = new Map(); // agent.name -> { deliveryId, status }
 
 function formatMsgTime(iso) {
@@ -1083,11 +1084,11 @@ function appendChatMessage(msgsEl, { role, text, createdAt, pending, error }) {
   t.textContent = pending ? 'em andamento' : formatMsgTime(createdAt);
   m.append(t);
   msgsEl.append(m);
-  return m;
 }
 
-function renderChatMessages(a, baseMessages) {
+function renderChatMessages(a) {
   if (chatAgent !== a) return;
+  const { messages: baseMessages, notice } = chatHistory;
   const msgs = el('chat-msgs');
   msgs.innerHTML = '';
   const projectedDeliveries = new Map(baseMessages
@@ -1104,7 +1105,7 @@ function renderChatMessages(a, baseMessages) {
   if (all.length === 0) {
     const empty = document.createElement('p');
     empty.className = 'chat-empty';
-    empty.textContent = `Nenhuma mensagem recente com ${a.name}. Escreva abaixo para iniciar.`;
+    empty.textContent = notice || `Nenhuma mensagem recente com ${a.name}. Escreva abaixo para iniciar.`;
     msgs.append(empty);
   } else {
     all.forEach((m) => appendChatMessage(msgs, m));
@@ -1125,7 +1126,6 @@ function deliveryLabel(a, status) {
 function syncChatControls(a) {
   const sendBtn = el('chat-send');
   const hint = el('chat-hint');
-  hint.classList.remove('err');
   if (isDemo) {
     sendBtn.disabled = true;
     sendBtn.setAttribute('aria-disabled', 'true');
@@ -1145,29 +1145,22 @@ function syncChatControls(a) {
 }
 
 async function loadChatHistory(a) {
-  const msgs = el('chat-msgs');
-  msgs.innerHTML = '<p class="chat-empty">Carregando histórico…</p>';
+  const history = { messages: [], notice: 'Carregando histórico…' };
+  chatHistory = history;
+  renderChatMessages(a);
   try {
     const res = await fetch(apiUrl(`api/agents/${encodeURIComponent(a.name)}/messages`), { cache: 'no-store' });
-    if (chatAgent !== a) return;
-    if (!res.ok) {
-      const body = await res.json().catch(() => null);
-      renderChatMessages(a, []);
-      if (msgs.querySelector('.chat-empty')) {
-        msgs.querySelector('.chat-empty').textContent = body?.error || 'Histórico indisponível no momento.';
-      }
-      return;
-    }
     const data = await res.json();
-    if (chatAgent !== a) return;
-    renderChatMessages(a, Array.isArray(data?.messages) ? data.messages : []);
-  } catch {
-    if (chatAgent !== a) return;
-    renderChatMessages(a, []);
-    if (msgs.querySelector('.chat-empty')) {
-      msgs.querySelector('.chat-empty').textContent = 'Não foi possível carregar o histórico.';
+    if (res.ok) {
+      history.messages = Array.isArray(data?.messages) ? data.messages : [];
+      history.notice = '';
+    } else {
+      history.notice = data?.error || 'Histórico indisponível no momento.';
     }
+  } catch {
+    history.notice = 'Não foi possível carregar o histórico.';
   }
+  if (chatHistory === history) renderChatMessages(a);
 }
 
 function pushSessionMsg(agentName, msg) {
@@ -1181,11 +1174,9 @@ function finishDeliveryUI(a, msg) {
   chatDeliveries.delete(a.name);
   pushSessionMsg(a.name, { ...msg, deliveryId: delivery?.deliveryId });
   if (chatAgent === a) {
-    const msgs = el('chat-msgs');
-    msgs.querySelector('.msg.pending')?.remove();
-    appendChatMessage(msgs, msg);
-    msgs.scrollTop = msgs.scrollHeight;
+    renderChatMessages(a);
     syncChatControls(a);
+    el('chat-announcement').textContent = msg.error ? msg.text : `Resposta de ${a.name}: ${msg.text}`;
   }
 }
 
@@ -1242,11 +1233,8 @@ async function sendChatMessage() {
 
   const message = { role: 'user', text, createdAt: new Date().toISOString() };
   pushSessionMsg(a.name, message);
-  const msgs = el('chat-msgs');
-  msgs.querySelector('.chat-empty')?.remove();
-  appendChatMessage(msgs, message);
-  appendChatMessage(msgs, { role: 'assistant', text: deliveryLabel(a, delivery.status), pending: true });
-  msgs.scrollTop = msgs.scrollHeight;
+  el('chat-announcement').textContent = '';
+  renderChatMessages(a);
 
   let error;
   try {
@@ -1262,8 +1250,7 @@ async function sendChatMessage() {
       message.deliveryId = data.deliveryId;
       delivery.status = data.status || 'queued';
       if (chatAgent === a) {
-        const pending = msgs.querySelector('.msg.pending');
-        if (pending) pending.firstChild.textContent = deliveryLabel(a, delivery.status);
+        renderChatMessages(a);
         syncChatControls(a);
       }
       void pollDelivery(a, delivery.deliveryId);
@@ -1304,6 +1291,7 @@ function openChat(a, focus, expand = false) {
   if (!wasOpen) setMin('p-chat', !expand);
   document.body.classList.add('chat-open');
   chatHeader(a);
+  el('chat-announcement').textContent = '';
   el('chat-text').placeholder = `Escreva para ${a.name}…`;
   syncChatControls(a);
   if (isDemo) {

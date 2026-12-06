@@ -85,7 +85,7 @@ button:focus-visible,textarea:focus-visible{outline:3px solid var(--waiting);out
 .composer textarea{width:100%;resize:none;font:inherit;font-size:13px;border-radius:10px;border:1px solid var(--line);padding:9px;background:#fffdf9;color:var(--ink)}
 .crow{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .crow small{font-size:11px;color:var(--muted)}
-.crow small.err{color:#b42318}
+.chat-announcement{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .crow button{font-weight:800;font-size:13px;border-radius:10px;padding:8px 14px;min-height:40px;background:var(--ink);color:#fff8ec;cursor:pointer}
 .crow button:disabled{background:#d9d3c8;color:#8b8478;cursor:not-allowed}
 

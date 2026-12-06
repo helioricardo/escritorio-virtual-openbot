@@ -505,8 +505,13 @@ export function createStatusServer(options = {}) {
           sendJson(res, upstream.status, { error: relayError(upstream, 'Falha ao enviar mensagem ao agente.') });
           return;
         }
+        const deliveryId = upstream.body?.deliveryId;
+        if (typeof deliveryId !== 'string' || !deliveryId.trim()) {
+          sendJson(res, 502, { error: 'O relay não confirmou a entrega da mensagem.' });
+          return;
+        }
         sendJson(res, 202, {
-          deliveryId: upstream.body?.deliveryId ?? null,
+          deliveryId,
           status: upstream.body?.status ?? 'queued',
           agent: agentName,
         });

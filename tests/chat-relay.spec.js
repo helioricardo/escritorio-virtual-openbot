@@ -30,7 +30,7 @@ test.describe('janela de conversa (#p-chat) conectada ao relay', () => {
 
   test('envia mensagem, acompanha queued -> running -> completed e exibe resposta', async ({ page }) => {
     await mockStatus(page);
-    let deliveryPolls = 0;
+    let completed = false;
     const postedBodies = [];
     let releaseSend;
     let releaseRunning;
@@ -57,8 +57,7 @@ test.describe('janela de conversa (#p-chat) conectada ao relay', () => {
     });
 
     await page.route('**/api/agents/Dev/deliveries/deliv-99', async (route) => {
-      deliveryPolls++;
-      if (deliveryPolls === 1) {
+      if (!completed) {
         await holdRunning;
         await route.fulfill({
           status: 200,
@@ -99,8 +98,7 @@ test.describe('janela de conversa (#p-chat) conectada ao relay', () => {
     } finally {
       releaseRunning();
     }
-    await expect(page.locator('#chat-msgs')).toContainText('Resposta real do Dev!', { timeout: 10000 });
-    await expect(page.locator('#chat-send')).toBeEnabled();
+    await expect(page.locator('#chat-msgs .pending')).toContainText('Dev está respondendo');
     expect(postedBodies).toHaveLength(1);
 
     history.push(
@@ -110,8 +108,17 @@ test.describe('janela de conversa (#p-chat) conectada ao relay', () => {
     await page.locator('#chat-close').click();
     await page.locator('#cards .card[title="Dev"]').click();
     await page.locator('#p-chat .min').click();
+    const answer = page.locator('#chat-msgs .msg').filter({ hasText: 'Resposta real do Dev!' });
+    await expect(answer).toHaveCount(1);
+    await expect(page.locator('#chat-send')).toBeDisabled();
+    completed = true;
+    await expect(page.locator('#chat-send')).toBeEnabled();
+    await expect(page.locator('#chat-msgs .pending')).toHaveCount(0);
     await expect(page.locator('#chat-msgs .msg').filter({ hasText: 'Rode os testes' })).toHaveCount(1);
-    await expect(page.locator('#chat-msgs .msg').filter({ hasText: 'Resposta real do Dev!' })).toHaveCount(1);
+    await expect(answer).toHaveCount(1);
+    const announcement = page.locator('#chat-announcement');
+    await expect(announcement).toHaveAttribute('role', 'status');
+    await expect(announcement).toHaveText('Resposta de Dev: Resposta real do Dev!');
   });
 
   test('exibe erro amigável quando o envio falha no servidor', async ({ page }) => {
@@ -140,6 +147,7 @@ test.describe('janela de conversa (#p-chat) conectada ao relay', () => {
     await page.locator('#chat-send').click();
 
     await expect(page.locator('#chat-msgs .msg.error')).toContainText('Relay de mensagens indisponível.');
+    await expect(page.locator('#chat-announcement')).toHaveText('Relay de mensagens indisponível.');
     await expect(page.locator('#chat-send')).toBeEnabled();
   });
 
