@@ -30,6 +30,10 @@ Esse é o caso do `escritorio-dev`/produção publicados no Coolify: eles rodam 
      - `RELAY_OPENBOT_AUTOMATION_DIR` só precisa ser definido se os arquivos `{url,token}` não estiverem em `~/.config/OpenBot/automation` (padrão).
      - `RELAY_ALLOWED_AGENT_IDS=agent-xxxx,agent-yyyy` — os ids dos agentes que este relay pode acionar (veja esses ids na própria API de automação ou com o Tech/DevOps).
    - Garanta que a porta escolhida esteja liberada no firewall do host para a máquina/rede que vai consumir o relay.
+   - Para rodar manualmente (fora de um serviço systemd já configurado pelo DevOps):
+     ```sh
+     node --env-file=.env relay.mjs
+     ```
 
 2. **No host/container do escritório virtual** (ex. variáveis de ambiente do `escritorio-dev` no Coolify):
    - Aponte para o relay pela rede local: `http://<ip-do-host-do-openbot>:8090`.
