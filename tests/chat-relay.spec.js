@@ -82,17 +82,26 @@ test.describe('janela de conversa (#p-chat) conectada ao relay', () => {
     await page.locator('#chat-text').fill('Rode os testes');
     await page.locator('#chat-send').click();
 
-    await expect.poll(() => postedBodies).toEqual([{ text: 'Rode os testes' }]);
-    await page.locator('#chat-text').fill('Segundo envio');
-    await page.locator('#chat-text').press('Enter');
-    expect(postedBodies).toHaveLength(1);
-    await expect(page.locator('#chat-text')).toHaveValue('Segundo envio');
-    releaseSend();
+    try {
+      await expect.poll(() => postedBodies).toEqual([{ text: 'Rode os testes' }]);
+      const draft = await page.locator('#chat-text').evaluate((input) => {
+        input.value = 'Segundo envio';
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+        return input.value;
+      });
+      expect(draft).toBe('Segundo envio');
+    } finally {
+      releaseSend();
+    }
     await expect(page.locator('#chat-msgs')).toContainText('Rode os testes');
-    await expect(page.locator('#chat-msgs')).toContainText('Mensagem na fila');
-    releaseRunning();
+    try {
+      await expect(page.locator('#chat-msgs')).toContainText('Mensagem na fila');
+    } finally {
+      releaseRunning();
+    }
     await expect(page.locator('#chat-msgs')).toContainText('Resposta real do Dev!', { timeout: 10000 });
     await expect(page.locator('#chat-send')).toBeEnabled();
+    expect(postedBodies).toHaveLength(1);
 
     history.push(
       { id: '2', role: 'user', text: 'Rode os testes', createdAt: '2026-12-06T12:01:00Z', deliveryId: 'deliv-99', turnId: 'turn-1' },
