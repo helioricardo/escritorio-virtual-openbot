@@ -1,0 +1,368 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import Database from 'better-sqlite3';
+import { createStatusServer, readAgentMessages } from './status-server.mjs';
+
+function buildChatFixtureDb(dbPath) {
+  const db = new Database(dbPath);
+  db.exec(`
+    CREATE TABLE projection_agents (agent_id TEXT PRIMARY KEY, sort_order INTEGER, agent_json TEXT);
+    CREATE TABLE agent_usage_activity (agent_id TEXT, occurred_at TEXT);
+    CREATE TABLE projection_threads (thread_id TEXT PRIMARY KEY, agent_id TEXT, title TEXT, active_turn_id TEXT, created_at TEXT, updated_at TEXT);
+    CREATE TABLE projection_turns (turn_id TEXT PRIMARY KEY, status TEXT);
+    CREATE TABLE projection_thread_activities (thread_id TEXT, activity_type TEXT, created_at TEXT);
+    CREATE TABLE projection_deliveries (message_id TEXT, recipient_agent_id TEXT, status TEXT, created_at TEXT);
+    CREATE TABLE agent_waits (agent_id TEXT, woken_at TEXT);
+    CREATE TABLE projection_provider_sessions (thread_id TEXT, state TEXT, updated_at TEXT, last_event_sequence INTEGER);
+    CREATE TABLE projection_thread_messages (thread_id TEXT, message_id TEXT, author TEXT, item_type TEXT, created_at TEXT, ordinal INTEGER, message_json TEXT);
+    CREATE TABLE projection_channel_tasks (task_id TEXT PRIMARY KEY, channel_id TEXT, task_json TEXT);
+    CREATE TABLE projection_mailbox_messages (message_id TEXT PRIMARY KEY, sender_agent_id TEXT, reply_to_message_id TEXT, created_at TEXT, message_json TEXT);
+  `);
+
+  db.prepare('INSERT INTO projection_agents (agent_id, sort_order, agent_json) VALUES (?, ?, ?)').run(
+    'agent-dev-1',
+    0,
+    JSON.stringify({ name: 'Dev' }),
+  );
+  db.prepare('INSERT INTO projection_agents (agent_id, sort_order, agent_json) VALUES (?, ?, ?)').run(
+    'agent-wpp-1',
+    1,
+    JSON.stringify({ name: 'WhatsApp Orchestrator' }),
+  );
+
+  // Dev: thread principal + thread de canal (não deve vazar para a conversa direta)
+  db.prepare('INSERT INTO projection_threads (thread_id, agent_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)').run(
+    'openbot-thread-agent-dev-1',
+    'agent-dev-1',
+    'Dev',
+    '2026-12-01T10:00:00Z',
+    '2026-12-06T10:00:00Z',
+  );
+  db.prepare('INSERT INTO projection_threads (thread_id, agent_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)').run(
+    'openbot-thread-channel-1',
+    'agent-dev-1',
+    'Escritório Openbot',
+    '2026-12-02T10:00:00Z',
+    '2026-12-06T11:00:00Z',
+  );
+
+  const insMsg = db.prepare(
+    'INSERT INTO projection_thread_messages (thread_id, message_id, author, item_type, created_at, ordinal, message_json) VALUES (?, ?, ?, ?, ?, ?, ?)',
+  );
+  // Mensagem de usuário
+  insMsg.run(
+    'openbot-thread-agent-dev-1',
+    'm1',
+    'user',
+    null,
+    '2026-12-06T10:00:00Z',
+    1,
+    JSON.stringify({ text: 'Oi Dev', source: 'user' }),
+  );
+  // Commentary intermediário (não deve aparecer no histórico de chat)
+  insMsg.run(
+    'openbot-thread-agent-dev-1',
+    'm2',
+    'assistant',
+    'commentary',
+    '2026-12-06T10:00:05Z',
+    2,
+    JSON.stringify({ text: 'Vou checar os arquivos...' }),
+  );
+  // Resposta final do assistente
+  insMsg.run(
+    'openbot-thread-agent-dev-1',
+    'm3',
+    'assistant',
+    'final_answer',
+    '2026-12-06T10:00:10Z',
+    3,
+    JSON.stringify({ text: 'Tudo pronto por aqui!' }),
+  );
+  // Disparo automático de rotina (não deve aparecer como mensagem do usuário)
+  insMsg.run(
+    'openbot-thread-agent-dev-1',
+    'm4',
+    'user',
+    null,
+    '2026-12-06T10:01:00Z',
+    4,
+    JSON.stringify({ text: 'Routine payload', source: 'routine' }),
+  );
+  // Mensagem na thread de canal (não deve aparecer na conversa direta)
+  insMsg.run(
+    'openbot-thread-channel-1',
+    'm5',
+    'assistant',
+    'final_answer',
+    '2026-12-06T11:00:00Z',
+    1,
+    JSON.stringify({ text: 'Mensagem de canal' }),
+  );
+
+  // WhatsApp Orchestrator: thread antiga de contato criada antes, e thread principal openbot-thread-<agentId>
+  db.prepare('INSERT INTO projection_threads (thread_id, agent_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)').run(
+    'openbot-thread-contato-1',
+    'agent-wpp-1',
+    '+5511999999999',
+    '2026-12-01T08:00:00Z',
+    '2026-12-06T09:00:00Z',
+  );
+  db.prepare('INSERT INTO projection_threads (thread_id, agent_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)').run(
+    'openbot-thread-agent-wpp-1',
+    'agent-wpp-1',
+    'WhatsApp Orchestrator',
+    '2026-12-01T09:00:00Z',
+    '2026-12-06T08:00:00Z',
+  );
+  insMsg.run(
+    'openbot-thread-contato-1',
+    'mw1',
+    'user',
+    null,
+    '2026-12-06T09:00:00Z',
+    1,
+    JSON.stringify({ text: 'Mensagem de outro contato', source: 'user' }),
+  );
+  insMsg.run(
+    'openbot-thread-agent-wpp-1',
+    'mw2',
+    'assistant',
+    'agentMessage',
+    '2026-12-06T08:00:00Z',
+    1,
+    JSON.stringify({ text: 'Olá da thread principal' }),
+  );
+
+  db.close();
+}
+
+function startFakeRelay(handler) {
+  const server = createServer(async (req, res) => {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : null;
+    handler(req, res, body);
+  });
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server)));
+}
+
+function baseUrl(server) {
+  const { port } = server.address();
+  return `http://127.0.0.1:${port}`;
+}
+
+async function withServer(relayHandler, fn, serverOverrides = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'status-server-chat-'));
+  const dbPath = join(dir, 'openbot.db');
+  buildChatFixtureDb(dbPath);
+  const relay = await startFakeRelay(relayHandler || ((_req, res) => { res.writeHead(404); res.end(); }));
+  const server = createStatusServer({
+    dbPath,
+    pollMs: 60_000,
+    relayUrl: baseUrl(relay),
+    relaySecret: 'segredo-super-privado',
+    ...serverOverrides,
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    await fn({ url: baseUrl(server), dir, dbPath, relay });
+  } finally {
+    server.close();
+    relay.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test('readAgentMessages lê apenas a thread principal do agente e filtra commentary/rotina', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'status-msg-unit-'));
+  const dbPath = join(dir, 'openbot.db');
+  try {
+    buildChatFixtureDb(dbPath);
+    const devHistory = readAgentMessages(dbPath, 'Dev');
+    assert.equal(devHistory.agent, 'Dev');
+    assert.deepEqual(
+      devHistory.messages.map((m) => ({ role: m.role, text: m.text })),
+      [
+        { role: 'user', text: 'Oi Dev' },
+        { role: 'assistant', text: 'Tudo pronto por aqui!' },
+      ],
+    );
+
+    const wppHistory = readAgentMessages(dbPath, 'WhatsApp Orchestrator');
+    assert.deepEqual(
+      wppHistory.messages.map((m) => ({ role: m.role, text: m.text })),
+      [{ role: 'assistant', text: 'Olá da thread principal' }],
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('histórico fica vazio quando o agente tem apenas uma conversa secundária', async () => {
+  await withServer(null, async ({ url, dbPath }) => {
+    const db = new Database(dbPath);
+    db.prepare('DELETE FROM projection_threads WHERE thread_id = ?').run('openbot-thread-agent-wpp-1');
+    db.close();
+
+    const res = await fetch(`${url}/agents/WhatsApp%20Orchestrator/messages`);
+    assert.equal(res.status, 200);
+    assert.deepEqual(await res.json(), { agent: 'WhatsApp Orchestrator', threadId: null, messages: [] });
+  });
+});
+
+test('GET /agents/:name/messages retorna histórico do agente e 404 para agente desconhecido', async () => {
+  await withServer(null, async ({ url }) => {
+    const res = await fetch(`${url}/agents/WhatsApp%20Orchestrator/messages`);
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(data.agent, 'WhatsApp Orchestrator');
+    assert.equal(data.messages.length, 1);
+    assert.equal(data.messages[0].text, 'Olá da thread principal');
+
+    const notFound = await fetch(`${url}/agents/Desconhecido/messages`);
+    assert.equal(notFound.status, 404);
+  });
+});
+
+test('POST /agents/:name/messages envia ao relay com X-Relay-Secret sem expor o segredo', async () => {
+  let receivedHeaders = null;
+  let receivedBody = null;
+  await withServer(
+    (req, res, body) => {
+      receivedHeaders = req.headers;
+      receivedBody = body;
+      res.writeHead(202, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ deliveryId: 'deliv-123', status: 'queued' }));
+    },
+    async ({ url }) => {
+      const res = await fetch(`${url}/agents/Dev/messages`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ text: 'Olá pelo escritório' }),
+      });
+      assert.equal(res.status, 202);
+      const raw = await res.text();
+      assert.ok(!raw.includes('segredo-super-privado'), 'segredo não pode aparecer na resposta');
+      const data = JSON.parse(raw);
+      assert.deepEqual(data, { deliveryId: 'deliv-123', status: 'queued', agent: 'Dev' });
+      assert.equal(receivedHeaders['x-relay-secret'], 'segredo-super-privado');
+      assert.deepEqual(receivedBody, { agentId: 'agent-dev-1', text: 'Olá pelo escritório' });
+    },
+  );
+});
+
+test('POST /agents/:name/messages rejeita confirmação do relay sem ID de entrega', async () => {
+  await withServer(
+    (_req, res) => {
+      res.writeHead(202, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ deliveryId: null, status: 'queued' }));
+    },
+    async ({ url }) => {
+      const res = await fetch(`${url}/agents/Dev/messages`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ text: 'Oi' }),
+      });
+      assert.equal(res.status, 502);
+      assert.deepEqual(await res.json(), { error: 'O relay não confirmou a entrega da mensagem.' });
+    },
+  );
+});
+
+test('POST /agents/:name/messages rejeita texto vazio e trata erro do relay sem vazar segredo', async () => {
+  await withServer(
+    (_req, res) => {
+      res.writeHead(401, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ error: 'Segredo do relay ausente ou inválido.' }));
+    },
+    async ({ url }) => {
+      const plainText = await fetch(`${url}/agents/Dev/messages`, {
+        method: 'POST',
+        body: JSON.stringify({ text: 'Oi' }),
+      });
+      assert.equal(plainText.status, 415);
+
+      const bad = await fetch(`${url}/agents/Dev/messages`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ text: '   ' }),
+      });
+      assert.equal(bad.status, 400);
+
+      const fail = await fetch(`${url}/agents/Dev/messages`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ text: 'Oi' }),
+      });
+      assert.equal(fail.status, 502);
+      const body = await fail.text();
+      assert.ok(!body.includes('segredo-super-privado'));
+    },
+  );
+});
+
+test('GET /agents/:name/deliveries/:deliveryId consulta entrega no relay', async () => {
+  let requestedPath = null;
+  await withServer(
+    (req, res) => {
+      requestedPath = req.url;
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ deliveryId: 'deliv-123', status: 'completed', answer: 'Feito!', error: null }));
+    },
+    async ({ url }) => {
+      const res = await fetch(`${url}/agents/Dev/deliveries/deliv-123`);
+      assert.equal(res.status, 200);
+      assert.equal(requestedPath, '/relay/deliveries/agent-dev-1/deliv-123');
+      const data = await res.json();
+      assert.deepEqual(data, { deliveryId: 'deliv-123', status: 'completed', answer: 'Feito!', error: null });
+    },
+  );
+});
+
+test('retorna 503 quando RELAY_URL/RELAY_SHARED_SECRET não estão configurados', async () => {
+  await withServer(
+    null,
+    async ({ url }) => {
+      const res = await fetch(`${url}/agents/Dev/messages`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ text: 'Oi' }),
+      });
+      assert.equal(res.status, 503);
+    },
+    { relayUrl: '', relaySecret: '' },
+  );
+});
+
+test('lê segredo de arquivo quando configurado por relaySecretFile', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'status-secret-file-'));
+  const secretFile = join(dir, 'secret');
+  writeFileSync(secretFile, 'segredo-do-arquivo\n');
+  let gotSecret = null;
+  try {
+    await withServer(
+      (req, res) => {
+        gotSecret = req.headers['x-relay-secret'];
+        res.writeHead(202, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ deliveryId: 'd1', status: 'queued' }));
+      },
+      async ({ url }) => {
+        const res = await fetch(`${url}/agents/Dev/messages`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ text: 'Oi' }),
+        });
+        assert.equal(res.status, 202);
+        assert.equal(gotSecret, 'segredo-do-arquivo');
+      },
+      { relaySecret: '', relaySecretFile: secretFile },
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

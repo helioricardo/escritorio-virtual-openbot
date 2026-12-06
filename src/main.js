@@ -1072,8 +1072,216 @@ document.querySelectorAll('[data-filter]').forEach((b) => (b.onclick = () => {
   renderUI();
 }));
 
-// Conversa (mockup).
+// Conversa (issue #61: histórico real + envio via relay fora de ?demo=1).
+const isDemo = Q.get('demo') === '1';
+const apiUrl = (path) => new URL(path, document.baseURI);
 let chatAgent = null;
+let chatHistory;
+const chatSessionMsgs = new Map(); // agent.name -> mensagens locais
+const chatDeliveries = new Map(); // agent.name -> { deliveryId, status }
+
+function formatMsgTime(iso) {
+  if (!iso) return 'agora';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return String(iso);
+  return d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+}
+
+function appendChatMessage(msgsEl, { role, text, createdAt, pending, error }) {
+  const m = document.createElement('div');
+  m.className = 'msg' + (role === 'user' ? ' me' : '') + (pending ? ' pending' : '') + (error ? ' error' : '');
+  m.textContent = text;
+  const t = document.createElement('time');
+  t.textContent = pending ? 'em andamento' : formatMsgTime(createdAt);
+  m.append(t);
+  msgsEl.append(m);
+}
+
+function renderChatMessages(a) {
+  if (chatAgent !== a) return;
+  const { messages: baseMessages, notice } = chatHistory;
+  const msgs = el('chat-msgs');
+  msgs.innerHTML = '';
+  const projectedDeliveries = new Map(baseMessages
+    .filter((message) => message.role === 'user' && message.deliveryId)
+    .map((message) => [message.deliveryId, message]));
+  const localMessages = (chatSessionMsgs.get(a.name) || []).filter((message) => {
+    const projected = projectedDeliveries.get(message.deliveryId);
+    if (!projected || message.error) return true;
+    if (message.role === 'user') return false;
+    return !projected.turnId || !baseMessages.some((item) =>
+      item.role === 'assistant' && item.turnId === projected.turnId && item.text === message.text);
+  });
+  const all = [...baseMessages, ...localMessages];
+  if (all.length === 0) {
+    const empty = document.createElement('p');
+    empty.className = 'chat-empty';
+    empty.textContent = notice || `Nenhuma mensagem recente com ${a.name}. Escreva abaixo para iniciar.`;
+    msgs.append(empty);
+  } else {
+    all.forEach((m) => appendChatMessage(msgs, m));
+  }
+  const delivery = chatDeliveries.get(a.name);
+  if (delivery) {
+    appendChatMessage(msgs, { role: 'assistant', text: deliveryLabel(a, delivery.status), pending: true });
+  }
+  msgs.scrollTop = msgs.scrollHeight;
+}
+
+function deliveryLabel(a, status) {
+  if (status === 'sending') return 'Enviando mensagem…';
+  if (status === 'running') return `${a.name} está respondendo…`;
+  return 'Mensagem na fila…';
+}
+
+function syncChatControls(a) {
+  const sendBtn = el('chat-send');
+  const hint = el('chat-hint');
+  if (isDemo) {
+    sendBtn.disabled = true;
+    sendBtn.setAttribute('aria-disabled', 'true');
+    hint.textContent = 'Modo demonstração · envio desabilitado';
+    return;
+  }
+  const delivery = a ? chatDeliveries.get(a.name) : null;
+  if (delivery) {
+    sendBtn.disabled = true;
+    sendBtn.setAttribute('aria-disabled', 'true');
+    hint.textContent = deliveryLabel(a, delivery.status);
+  } else {
+    sendBtn.disabled = false;
+    sendBtn.setAttribute('aria-disabled', 'false');
+    hint.textContent = 'Enter envia · Shift+Enter quebra linha';
+  }
+}
+
+async function loadChatHistory(a) {
+  const history = { messages: [], notice: 'Carregando histórico…' };
+  chatHistory = history;
+  renderChatMessages(a);
+  try {
+    const res = await fetch(apiUrl(`api/agents/${encodeURIComponent(a.name)}/messages`), { cache: 'no-store' });
+    const data = await res.json();
+    if (res.ok) {
+      history.messages = Array.isArray(data?.messages) ? data.messages : [];
+      history.notice = '';
+    } else {
+      history.notice = data?.error || 'Histórico indisponível no momento.';
+    }
+  } catch {
+    history.notice = 'Não foi possível carregar o histórico.';
+  }
+  if (chatHistory === history) renderChatMessages(a);
+}
+
+function pushSessionMsg(agentName, msg) {
+  const list = chatSessionMsgs.get(agentName) || [];
+  list.push(msg);
+  chatSessionMsgs.set(agentName, list);
+}
+
+function finishDeliveryUI(a, msg) {
+  const delivery = chatDeliveries.get(a.name);
+  chatDeliveries.delete(a.name);
+  pushSessionMsg(a.name, { ...msg, deliveryId: delivery?.deliveryId });
+  if (chatAgent === a) {
+    renderChatMessages(a);
+    syncChatControls(a);
+    el('chat-announcement').textContent = msg.error ? msg.text : `Resposta de ${a.name}: ${msg.text}`;
+  }
+}
+
+async function pollDelivery(a, deliveryId) {
+  const maxAttempts = 125;
+  for (let i = 0; i < maxAttempts; i++) {
+    await new Promise((r) => setTimeout(r, 1200));
+    try {
+      const res = await fetch(
+        apiUrl(`api/agents/${encodeURIComponent(a.name)}/deliveries/${encodeURIComponent(deliveryId)}`),
+        { cache: 'no-store', signal: AbortSignal.timeout(12_000) },
+      );
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        finishDeliveryUI(a, { role: 'assistant', text: data?.error || 'Falha ao consultar resposta do agente.', error: true, createdAt: new Date().toISOString() });
+        return;
+      }
+      if (data?.status === 'completed') {
+        finishDeliveryUI(a, { role: 'assistant', text: data.answer || '(Sem resposta textual)', createdAt: new Date().toISOString() });
+        return;
+      }
+      if (data?.status === 'failed') {
+        finishDeliveryUI(a, { role: 'assistant', text: data.error || 'O agente não conseguiu concluir a resposta.', error: true, createdAt: new Date().toISOString() });
+        return;
+      }
+      const cur = chatDeliveries.get(a.name);
+      if (cur && cur.deliveryId === deliveryId && data?.status && cur.status !== data.status) {
+        cur.status = data.status;
+        if (chatAgent === a) {
+          syncChatControls(a);
+          const pendingEl = el('chat-msgs').querySelector('.msg.pending');
+          if (pendingEl) pendingEl.firstChild.textContent = deliveryLabel(a, cur.status);
+        }
+      }
+    } catch {
+      // Erro transitório de rede durante polling: continua tentando até o limite.
+    }
+  }
+  finishDeliveryUI(a, { role: 'assistant', text: 'Tempo limite aguardando resposta do agente.', error: true, createdAt: new Date().toISOString() });
+}
+
+async function sendChatMessage() {
+  if (isDemo || !chatAgent) return;
+  const a = chatAgent;
+  if (chatDeliveries.has(a.name)) return;
+  const input = el('chat-text');
+  const text = input.value.trim();
+  if (!text) return;
+
+  input.value = '';
+  const delivery = { deliveryId: null, status: 'sending' };
+  chatDeliveries.set(a.name, delivery);
+  syncChatControls(a);
+
+  const message = { role: 'user', text, createdAt: new Date().toISOString() };
+  pushSessionMsg(a.name, message);
+  el('chat-announcement').textContent = '';
+  renderChatMessages(a);
+
+  let error;
+  try {
+    const res = await fetch(apiUrl(`api/agents/${encodeURIComponent(a.name)}/messages`), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ text }),
+      signal: AbortSignal.timeout(12_000),
+    });
+    const data = await res.json().catch(() => null);
+    if (res.ok && data?.deliveryId) {
+      delivery.deliveryId = data.deliveryId;
+      message.deliveryId = data.deliveryId;
+      delivery.status = data.status || 'queued';
+      if (chatAgent === a) {
+        renderChatMessages(a);
+        syncChatControls(a);
+      }
+      void pollDelivery(a, delivery.deliveryId);
+      return;
+    }
+    error = data?.error || 'Não foi possível enviar a mensagem.';
+  } catch {
+    error = 'Falha de conexão ao enviar mensagem.';
+  }
+  finishDeliveryUI(a, { role: 'assistant', text: error, error: true, createdAt: new Date().toISOString() });
+}
+
+el('chat-send').onclick = sendChatMessage;
+el('chat-text').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+    e.preventDefault();
+    sendChatMessage();
+  }
+});
+
 function chatHeader(a) {
   const st = a.walk ? 'walking' : a.status;
   el('chat-av').innerHTML = avatar(a.p); el('chat-name').textContent = a.name; el('chat-role').textContent = a.role;
@@ -1094,12 +1302,18 @@ function openChat(a, focus, expand = false) {
   if (!wasOpen) setMin('p-chat', !expand);
   document.body.classList.add('chat-open');
   chatHeader(a);
-  const msgs = el('chat-msgs'); msgs.innerHTML = '';
-  const add = (me, text) => { const m = document.createElement('div'); m.className = 'msg' + (me ? ' me' : ''); m.textContent = text; const t = document.createElement('time'); t.textContent = 'exemplo'; m.append(t); msgs.append(m); };
-  add(false, `Olá, Hélio. Sou ${a.name}. Este histórico é só um exemplo visual da conversa.`);
-  if (a.status === 'waiting') add(false, 'Exemplo de pedido: preciso da sua resposta para continuar. Os botões de decisão entram com o envio real.');
-  add(true, 'Exemplo de mensagem sua.');
+  el('chat-announcement').textContent = '';
   el('chat-text').placeholder = `Escreva para ${a.name}…`;
+  syncChatControls(a);
+  if (isDemo) {
+    const msgs = el('chat-msgs'); msgs.innerHTML = '';
+    const add = (me, text) => { const m = document.createElement('div'); m.className = 'msg' + (me ? ' me' : ''); m.textContent = text; const t = document.createElement('time'); t.textContent = 'exemplo'; m.append(t); msgs.append(m); };
+    add(false, `Olá, Hélio. Sou ${a.name}. Este histórico é só um exemplo visual da conversa.`);
+    if (a.status === 'waiting') add(false, 'Exemplo de pedido: preciso da sua resposta para continuar.');
+    add(true, 'Exemplo de mensagem sua.');
+  } else {
+    loadChatHistory(a);
+  }
   renderUI();
   if (focus) requestAnimationFrame(() => focusAgent(a));
 }

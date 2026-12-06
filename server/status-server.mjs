@@ -1,4 +1,5 @@
 import { createServer } from 'node:http';
+import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import Database from 'better-sqlite3';
 
@@ -255,6 +256,78 @@ export function computeStatuses(bridgeAgents, officeNames = OFFICE_NAMES) {
   });
 }
 
+function findAgentIdByName(db, agentName) {
+  const row = db
+    .prepare("SELECT agent_id AS agentId FROM projection_agents WHERE json_extract(agent_json, '$.name') = ? LIMIT 1")
+    .get(agentName);
+  return row?.agentId ?? null;
+}
+
+export function resolveAgentId(dbPath, agentName) {
+  const db = new Database(dbPath, { readonly: true, fileMustExist: true });
+  try {
+    return findAgentIdByName(db, agentName);
+  } finally {
+    db.close();
+  }
+}
+
+// Lê o histórico recente de conversa direta do agente (somente leitura).
+// Prioriza a thread principal `openbot-thread-<agentId>` (onde o relay também
+// entrega mensagens), evitando misturar threads de canal ou de contatos
+// externos quando o agente possui múltiplas threads.
+export function readAgentMessages(dbPath, agentName, limit = 40) {
+  const safeLimit = Math.max(1, Math.min(100, Math.trunc(Number(limit)) || 40));
+  const db = new Database(dbPath, { readonly: true, fileMustExist: true });
+  try {
+    const agentId = findAgentIdByName(db, agentName);
+    if (!agentId) return null;
+
+    const thread = db
+      .prepare('SELECT thread_id AS threadId FROM projection_threads WHERE thread_id = ? AND agent_id = ?')
+      .get(`openbot-thread-${agentId}`, agentId);
+
+    if (!thread) return { agent: agentName, threadId: null, messages: [] };
+
+    const rows = db
+      .prepare(
+        `SELECT
+           message_id AS id,
+           author,
+           json_extract(message_json, '$.text') AS text,
+           created_at AS createdAt,
+           json_extract(message_json, '$.delivery.id') AS deliveryId,
+           json_extract(message_json, '$.turnId') AS turnId
+         FROM projection_thread_messages
+         WHERE thread_id = ?
+           AND (
+             (author = 'user' AND (item_type IS NULL OR item_type = 'userMessage') AND COALESCE(json_extract(message_json, '$.source'), 'user') = 'user')
+             OR (author = 'assistant' AND item_type IN ('final_answer', 'agentMessage'))
+           )
+           AND json_extract(message_json, '$.text') IS NOT NULL
+           AND TRIM(json_extract(message_json, '$.text')) != ''
+         ORDER BY created_at DESC, ordinal DESC
+         LIMIT ?`,
+      )
+      .all(thread.threadId, safeLimit);
+
+    return {
+      agent: agentName,
+      threadId: thread.threadId,
+      messages: rows.reverse().map((r) => ({
+        id: r.id,
+        role: r.author === 'user' ? 'user' : 'assistant',
+        text: r.text,
+        createdAt: r.createdAt,
+        deliveryId: r.deliveryId,
+        turnId: r.turnId,
+      })),
+    };
+  } finally {
+    db.close();
+  }
+}
+
 function refresh(dbPath) {
   try {
     if (!dbPath) throw new Error('OPENBOT_DB_PATH não definido');
@@ -265,10 +338,46 @@ function refresh(dbPath) {
   }
 }
 
-function startServer() {
-  const dbPath = process.env.OPENBOT_DB_PATH;
-  const port = Number(process.env.STATUS_PORT || 8787);
-  const pollMs = Number(process.env.STATUS_POLL_MS || 5000);
+function sendJson(res, status, body) {
+  res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+  res.end(JSON.stringify(body));
+}
+
+async function readJsonBody(req, maxBytes = 16 * 1024) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > maxBytes) throw Object.assign(new Error('Corpo grande demais.'), { statusCode: 413 });
+    chunks.push(chunk);
+  }
+  if (chunks.length === 0) return {};
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  } catch {
+    throw Object.assign(new Error('JSON inválido.'), { statusCode: 400 });
+  }
+}
+
+function loadRelaySecret(options) {
+  if (options.relaySecretFile) {
+    try {
+      return readFileSync(options.relaySecretFile, 'utf8').trim();
+    } catch {
+      return '';
+    }
+  }
+  return (options.relaySecret || '').trim();
+}
+
+export function createStatusServer(options = {}) {
+  const dbPath = options.dbPath ?? process.env.OPENBOT_DB_PATH ?? '';
+  const pollMs = Number(options.pollMs ?? process.env.STATUS_POLL_MS ?? 5000);
+  const relayUrl = (options.relayUrl ?? process.env.RELAY_URL ?? '').trim();
+  const relaySecret = loadRelaySecret({
+    relaySecret: options.relaySecret ?? process.env.RELAY_SHARED_SECRET,
+    relaySecretFile: options.relaySecretFile ?? process.env.RELAY_SHARED_SECRET_FILE,
+  });
 
   let cache = { type: 'agent.status', at: new Date().toISOString(), agents: [] };
   const poll = () => {
@@ -278,15 +387,196 @@ function startServer() {
   const timer = setInterval(poll, pollMs);
   timer.unref?.();
 
-  const server = createServer((req, res) => {
-    if (req.url === '/status') {
-      res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
-      res.end(JSON.stringify(cache));
+  function relayError(upstream, fallback) {
+    if (upstream.status === 403) return 'Envio indisponível para este agente.';
+    if (upstream.status === 404) return 'Entrega não encontrada.';
+    return upstream.message || fallback;
+  }
+
+  async function callRelay(path, init = {}) {
+    if (!relayUrl || !relaySecret) {
+      return { ok: false, status: 503, message: 'Relay de mensagens não configurado no servidor.' };
+    }
+    try {
+      const target = new URL(path.replace(/^\//, ''), relayUrl.endsWith('/') ? relayUrl : `${relayUrl}/`);
+      const res = await fetch(target, {
+        ...init,
+        redirect: 'error',
+        signal: AbortSignal.timeout(10_000),
+        headers: {
+          ...init.headers,
+          'x-relay-secret': relaySecret,
+        },
+      });
+      const text = await res.text();
+      let body = null;
+      try {
+        body = text ? JSON.parse(text) : null;
+      } catch {
+        body = null;
+      }
+      if (res.status === 401) {
+        return { ok: false, status: 502, message: 'Falha de autenticação do servidor com o relay.' };
+      }
+      return { ok: res.ok, status: res.status, body };
+    } catch {
+      return { ok: false, status: 502, message: 'Relay de mensagens indisponível.' };
+    }
+  }
+
+  const server = createServer(async (req, res) => {
+    let url;
+    try {
+      url = new URL(req.url, 'http://status.local');
+    } catch {
+      sendJson(res, 400, { error: 'URL inválida.' });
       return;
     }
+
+    if (req.method === 'GET' && url.pathname === '/status') {
+      sendJson(res, 200, cache);
+      return;
+    }
+
+    const messagesMatch = url.pathname.match(/^\/agents\/([^/]+)\/messages$/);
+    if (messagesMatch) {
+      let agentName;
+      try {
+        agentName = decodeURIComponent(messagesMatch[1]);
+      } catch {
+        sendJson(res, 400, { error: 'Nome de agente inválido.' });
+        return;
+      }
+
+      if (!dbPath) {
+        sendJson(res, 503, { error: 'Banco de dados do OpenBot não configurado.' });
+        return;
+      }
+
+      if (req.method === 'GET') {
+        try {
+          const limit = url.searchParams.get('limit');
+          const history = readAgentMessages(dbPath, agentName, limit ?? undefined);
+          if (!history) {
+            sendJson(res, 404, { error: 'Agente não encontrado.' });
+            return;
+          }
+          sendJson(res, 200, history);
+        } catch {
+          sendJson(res, 500, { error: 'Falha ao ler histórico do agente.' });
+        }
+        return;
+      }
+
+      if (req.method === 'POST') {
+        if (req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') {
+          sendJson(res, 415, { error: 'Envie a mensagem em JSON.' });
+          return;
+        }
+        let body;
+        try {
+          body = await readJsonBody(req);
+        } catch (err) {
+          sendJson(res, err.statusCode || 400, { error: err.message });
+          return;
+        }
+        const text = typeof body?.text === 'string' ? body.text.trim() : '';
+        if (!text || text.length > 4000) {
+          sendJson(res, 400, { error: 'Mensagem obrigatória (até 4000 caracteres).' });
+          return;
+        }
+        let agentId;
+        try {
+          agentId = resolveAgentId(dbPath, agentName);
+        } catch {
+          sendJson(res, 500, { error: 'Falha ao consultar agente no banco.' });
+          return;
+        }
+        if (!agentId) {
+          sendJson(res, 404, { error: 'Agente não encontrado.' });
+          return;
+        }
+        const upstream = await callRelay('/relay/messages', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ agentId, text }),
+        });
+        if (!upstream.ok) {
+          sendJson(res, upstream.status, { error: relayError(upstream, 'Falha ao enviar mensagem ao agente.') });
+          return;
+        }
+        const deliveryId = upstream.body?.deliveryId;
+        if (typeof deliveryId !== 'string' || !deliveryId.trim()) {
+          sendJson(res, 502, { error: 'O relay não confirmou a entrega da mensagem.' });
+          return;
+        }
+        sendJson(res, 202, {
+          deliveryId,
+          status: upstream.body?.status ?? 'queued',
+          agent: agentName,
+        });
+        return;
+      }
+    }
+
+    const deliveryMatch = req.method === 'GET' && url.pathname.match(/^\/agents\/([^/]+)\/deliveries\/([^/]+)$/);
+    if (deliveryMatch) {
+      let agentName;
+      let deliveryId;
+      try {
+        agentName = decodeURIComponent(deliveryMatch[1]);
+        deliveryId = decodeURIComponent(deliveryMatch[2]);
+      } catch {
+        sendJson(res, 400, { error: 'Parâmetros inválidos.' });
+        return;
+      }
+      if (!deliveryId || deliveryId.includes('/') || deliveryId.includes('..')) {
+        sendJson(res, 400, { error: 'deliveryId inválido.' });
+        return;
+      }
+      if (!dbPath) {
+        sendJson(res, 503, { error: 'Banco de dados do OpenBot não configurado.' });
+        return;
+      }
+      let agentId;
+      try {
+        agentId = resolveAgentId(dbPath, agentName);
+      } catch {
+        sendJson(res, 500, { error: 'Falha ao consultar agente no banco.' });
+        return;
+      }
+      if (!agentId) {
+        sendJson(res, 404, { error: 'Agente não encontrado.' });
+        return;
+      }
+      const upstream = await callRelay(
+        `/relay/deliveries/${encodeURIComponent(agentId)}/${encodeURIComponent(deliveryId)}`,
+        { method: 'GET' },
+      );
+      if (!upstream.ok) {
+        sendJson(res, upstream.status, { error: relayError(upstream, 'Falha ao consultar entrega.') });
+        return;
+      }
+      sendJson(res, 200, {
+        deliveryId: upstream.body?.deliveryId ?? deliveryId,
+        status: upstream.body?.status ?? null,
+        answer: upstream.body?.answer ?? null,
+        error: upstream.body?.status === 'failed' ? 'O agente não conseguiu concluir a resposta.' : null,
+      });
+      return;
+    }
+
     res.writeHead(404);
     res.end();
   });
+
+  server.on('close', () => clearInterval(timer));
+  return server;
+}
+
+function startServer() {
+  const port = Number(process.env.STATUS_PORT || 8787);
+  const server = createStatusServer();
   // Loopback only: the browser never reaches this except through Vite's
   // same-origin proxy, and it never binds beyond localhost.
   server.listen(port, '127.0.0.1');

@@ -39,12 +39,12 @@ test.describe('conversa (r3)', () => {
     await expect(page.locator('#chat-text')).toHaveValue(''); // rascunho é por conversa
   });
 
-  test('envio real continua desabilitado (mockup)', async ({ page }) => {
+  test('envio real fica habilitado fora de ?demo=1 e sem aviso de mockup', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('button', { name: /^Bot, Trabalhando\./ }).click();
     await page.getByRole('button', { name: 'Restaurar conversa' }).click();
-    await expect(page.getByRole('button', { name: 'Enviar' })).toBeDisabled();
-    await expect(page.getByText('Mockup visual.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Enviar' })).toBeEnabled();
+    await expect(page.getByText('Mockup visual.')).toHaveCount(0);
   });
 
   test('Esc fecha a conversa', async ({ page }) => {
