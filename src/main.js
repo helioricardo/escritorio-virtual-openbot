@@ -873,7 +873,18 @@ function stopFollow() {
 function toggleFollow(a) {
   const wasFollowing = followedAgent === a;
   stopFollow();
-  if (!wasFollowing) startFollow(a);
+  // Issue #65: clicar no agente na cena também seleciona ele no rodapé/popup,
+  // unificando as duas seleções antes independentes (#22/#29/#53). openChat
+  // vem antes de startFollow: abrir o popup muda o layout disponível pra
+  // cena (panelPad), e o enquadramento do seguimento precisa calcular o
+  // zoom já considerando esse layout final, não o de antes do clique.
+  if (!wasFollowing) { openChat(a, true); startFollow(a); }
+}
+// Issue #65: clicar no card do rodapé passa a também seguir o agente com a
+// câmera, parado ou andando — unificado com a seleção na cena (toggleFollow).
+function followFromCard(a) {
+  openChat(a, true);
+  if (followedAgent !== a) { stopFollow(); startFollow(a); }
 }
 function updateFollow() {
   if (!followedAgent || tw) return; // deixa a transição inicial terminar antes de passar a só acompanhar
@@ -1037,7 +1048,7 @@ function renderUI() {
     // completo disponível no popup de conversa ao clicar (chatHeader()).
     b.querySelector('.a .t').textContent = a.walk ? `A caminho: ${a.walk.dest}` : a.status === 'idle' ? 'Sem tarefa no momento' : truncate(effectiveText(a), 70);
     b.querySelector('.w').textContent = `${a.role} · ${where(a)}`;
-    b.onclick = () => openChat(a, true);
+    b.onclick = () => followFromCard(a);
     cards.append(b);
   });
   AGENTS.forEach(labelContent);
@@ -1095,8 +1106,10 @@ function openChat(a, focus, expand = false) {
 el('chat-close').onclick = () => { el('p-chat').hidden = true; chatAgent = null; document.body.classList.remove('chat-open'); renderUI(); };
 addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
+    // Issue #65: as duas seleções (câmera e popup) agora nascem juntas pelos
+    // mesmos cliques (cena e rodapé), então um só Esc desfaz as duas.
     if (followedAgent) stopFollow();
-    else if (!el('p-chat').hidden) el('chat-close').click();
+    if (!el('p-chat').hidden) el('chat-close').click();
   } else if (e.defaultPrevented && e.code.startsWith('Arrow') && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
     stopFollow(); // o OrbitControls já aplicou o pan de teclado
   }

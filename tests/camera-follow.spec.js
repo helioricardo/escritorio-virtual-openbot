@@ -5,9 +5,14 @@ import { mockStatus } from './fixtures/status.mjs';
 // sua posição continuamente (inclusive durante a.walk), com o mesmo nível de
 // zoom de focusRoom(). Zoom manual ajusta a distância sem perder o alvo;
 // qualquer outra interação de câmera, trocar de agente, clicar no vazio/sala
-// ou Esc desconecta o seguimento. Independente do popup de chat.
+// ou Esc desconecta o seguimento.
+// Issue #65: a seleção na cena e a seleção no rodapé (popup + destaque do
+// card) foram unificadas — clicar num agente em qualquer das duas
+// superfícies abre/atualiza o popup, destaca o card dele no rodapé e liga o
+// seguimento de câmera (parado ou andando). Um só Esc desfaz as duas.
 
 const pill = (page, name) => page.getByRole('button', { name: new RegExp(`^Seguir ${name} —`) });
+const card = (page, name) => page.locator('#cards .card', { has: page.locator('b', { hasText: new RegExp(`^${name}$`) }) });
 const followed = (page) => page.evaluate(() => window.__office.followedAgent?.name ?? null);
 const stage = (page) => page.locator('#stage').boundingBox();
 const zoom = (page) => page.evaluate(() => window.__office.camera.zoom);
@@ -53,13 +58,14 @@ test('clicar no vazio da cena desmarca o seguimento', async ({ page }) => {
   await expect.poll(() => followed(page)).toBeNull();
 });
 
-test('Esc desmarca o seguimento, mesmo sem o popup de chat aberto', async ({ page }) => {
+test('Esc desmarca o seguimento e fecha o popup aberto junto pela cena', async ({ page }) => {
   await page.goto('/');
   await pill(page, 'Dev').click();
   await expect.poll(() => followed(page)).toBe('Dev');
-  await expect(page.locator('#p-chat')).toBeHidden();
+  await expect(page.locator('#p-chat')).toBeVisible(); // issue #65: a seleção na cena também abre o popup
   await page.keyboard.press('Escape');
   await expect.poll(() => followed(page)).toBeNull();
+  await expect(page.locator('#p-chat')).toBeHidden();
 });
 
 test('arrastar a câmera (pan) desmarca o seguimento', async ({ page }) => {
@@ -90,31 +96,48 @@ test('Visão geral cancela o seguimento', async ({ page }) => {
   expect(await followed(page)).toBeNull();
 });
 
-test('abrir/fechar o popup de chat é independente do seguimento', async ({ page }) => {
-  test.setTimeout(60000);
+test('clicar no agente na cena também abre o popup e destaca o card dele no rodapé', async ({ page }) => {
   await page.goto('/');
-  const chat = page.locator('#p-chat');
   await pill(page, 'Dev').click();
-  await expect(chat).toBeHidden();
   await expect.poll(() => followed(page)).toBe('Dev');
-  await page.waitForFunction(() => !window.__office.tw);
-  const before = await zoom(page);
-  const techCard = page.locator('#cards .card', { has: page.locator('b', { hasText: /^Tech$/ }) });
-  await expect(techCard).toBeVisible();
-  // A atualização de status recria os cartões; o evento testa a ação do botão.
-  await techCard.dispatchEvent('click');
-  await expect(page.locator('#chat-name')).toHaveText('Tech');
-  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-  expect(await page.evaluate(() => window.__office.tw)).toBeNull();
-  expect(await zoom(page)).toBe(before);
-  expect(await followed(page)).toBe('Dev');
-  await pill(page, 'Dev').click();
+  await expect(page.locator('#chat-name')).toHaveText('Dev');
+  await expect(card(page, 'Dev')).toHaveAttribute('aria-current', 'true');
+});
+
+test('clicar no card do rodapé também inicia o seguimento de câmera', async ({ page }) => {
+  await page.goto('/');
   expect(await followed(page)).toBeNull();
+  await card(page, 'Tech').click();
   await expect(page.locator('#chat-name')).toHaveText('Tech');
+  await expect.poll(() => followed(page)).toBe('Tech'); // issue #65: não só quando o agente está andando
+  await expect(pill(page, 'Tech')).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('clicar no card do rodapé inicia o seguimento mesmo com o agente andando', async ({ page }) => {
+  test.setTimeout(30000);
+  await page.goto('/');
+  await page.evaluate(() => {
+    const { AGENTS, moveTo } = window.__office;
+    const a = AGENTS.find((x) => x.name === 'Dev');
+    moveTo(a, 'waiting', 'Aguardando sua aprovação'); // sai andando pra outra sala
+  });
+  await expect.poll(() => page.evaluate(() => !!window.__office.AGENTS.find((x) => x.name === 'Dev').walk)).toBe(true);
+  await card(page, 'Dev').click();
+  await expect.poll(() => followed(page)).toBe('Dev');
+  await expect(page.locator('#chat-name')).toHaveText('Dev');
+});
+
+test('selecionar outro agente pelo card do rodapé troca o seguimento e o destaque, mantendo só uma seleção', async ({ page }) => {
+  await page.goto('/');
   await pill(page, 'Dev').click();
-  await page.locator('#chat-close').click();
-  await expect(chat).toBeHidden();
-  expect(await followed(page)).toBe('Dev');
+  await expect.poll(() => followed(page)).toBe('Dev');
+  await expect(card(page, 'Dev')).toHaveAttribute('aria-current', 'true');
+  await card(page, 'Tech').click();
+  await expect.poll(() => followed(page)).toBe('Tech');
+  await expect(page.locator('#chat-name')).toHaveText('Tech');
+  await expect(card(page, 'Tech')).toHaveAttribute('aria-current', 'true');
+  await expect(card(page, 'Dev')).not.toHaveAttribute('aria-current', 'true');
+  await expect(pill(page, 'Dev')).toHaveAttribute('aria-pressed', 'false');
 });
 
 test.describe('toque em telefone', () => {
