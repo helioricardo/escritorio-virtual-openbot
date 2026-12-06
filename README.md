@@ -27,6 +27,14 @@ Clique (ou toque) num agente — **na planta ou no cartão dele no rodapé** —
 
 <sub>Sem print: o seguimento é um movimento de câmera e não aparece numa imagem parada.</sub>
 
+### Conversar com o agente de verdade
+
+O painel da conversa é real: ao abrir um agente, ele carrega as **últimas 40 mensagens** trocadas com ele no OpenBot. Você escreve e envia ali mesmo — **Enter** envia, **Shift+Enter** quebra a linha — e o painel acompanha a entrega passo a passo: “Enviando mensagem…”, “Mensagem na fila…”, “*Agente* está respondendo…” e, por fim, a resposta dele na conversa. Se o envio falhar ou a resposta demorar demais, a falha aparece na própria conversa.
+
+O envio passa por um relay restrito no servidor, que só entrega mensagens aos 10 agentes do escritório e consulta o andamento; o navegador nunca vê o segredo do relay. Com `?demo=1`, a conversa mostra um histórico de exemplo e o envio fica desabilitado.
+
+<sub>Sem print: as conversas reais são privadas, e um print com o histórico de exemplo não mostraria a funcionalidade real.</sub>
+
 ### Status real, ao vivo e somente leitura
 
 O selo **“Ao vivo · somente leitura”** indica que a cena está usando o estado real dos agentes, lido diretamente do `openbot.db`. Os contadores mostram quantos estão trabalhando, quantos precisam de você e quantos estão sem tarefa; os filtros destacam cada grupo. Um agente que aguarda outro agente continua na própria mesa, como trabalhando.
@@ -151,6 +159,8 @@ Para identificar a sala de espera, selecione seu piso na planta completa; o nome
 Fora da prévia, o servidor local de status (`server/status-server.mjs`) lê o `openbot.db` diretamente, via `better-sqlite3` em modo `readonly: true`, apontado por `OPENBOT_DB_PATH` (ver `.env.example`). Não há mais chamada de rede a um bridge: isso substitui o antigo `BRIDGE_URL`/`BRIDGE_TOKEN` (ovo-bridge), que não é mais usado pelo código deste projeto — ver [ADR 0001](docs/adr/0001-derivacao-de-fase-real.md) e [ADR 0003](docs/adr/0003-mount-readonly-openbot-db.md).
 
 Sem `OPENBOT_DB_PATH` definido, o servidor local responde com `agents: []` e um campo `error`; a cena mantém os dados de exemplo.
+
+O histórico da conversa também é lido do `openbot.db`. O envio de mensagens usa o relay restrito configurado por `RELAY_URL` e `RELAY_SHARED_SECRET` (ou `RELAY_SHARED_SECRET_FILE`, recomendado em produção), só no servidor — ver `.env.example`. Sem o relay configurado, o envio responde que o relay não está configurado.
 
 ## Verificação de ponta a ponta (`npm run verify`)
 
