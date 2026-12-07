@@ -691,6 +691,11 @@ function revealAgents() {
   AGENTS.forEach((a) => placeSit(a, a.seat));
   syncDesks();
   renderUI();
+  // placeLabels() já roda a cada frame do loop de animação (ver tick()), mas
+  // sem isso aqui os rótulos recém-revelados ficariam sem posição calculada
+  // (sobrepostos, no transform padrão) até o próximo frame — achado do QA no
+  // PR #70 (reposicionar já aqui fecha essa janela de corrida).
+  placeLabels();
 }
 // ---------- desempenho: junta a geometria de mesmo material (visual idêntico, muito menos chamadas de desenho) ----------
 function bake(node, skip = new Set()) {
