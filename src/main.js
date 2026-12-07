@@ -1077,6 +1077,9 @@ const isDemo = Q.get('demo') === '1';
 const apiUrl = (path) => new URL(path, document.baseURI);
 let chatAgent = null;
 let chatHistory;
+// Issue #68: a conversa abre rolada pro final; novas mensagens mantêm o
+// scroll no final, a menos que o usuário tenha rolado pra cima de propósito.
+let chatStickToBottom = true;
 const chatSessionMsgs = new Map(); // agent.name -> mensagens locais
 const chatDeliveries = new Map(); // agent.name -> { deliveryId, status }
 
@@ -1125,8 +1128,14 @@ function renderChatMessages(a) {
   if (delivery) {
     appendChatMessage(msgs, { role: 'assistant', text: deliveryLabel(a, delivery.status), pending: true });
   }
-  msgs.scrollTop = msgs.scrollHeight;
+  // Minimizada, .pbody fica display:none e scrollHeight é 0 — o restaurar
+  // (botão .min) reaplica o scroll quando a conversa estava colada no final.
+  if (chatStickToBottom) msgs.scrollTop = msgs.scrollHeight;
 }
+el('chat-msgs').addEventListener('scroll', () => {
+  const m = el('chat-msgs');
+  chatStickToBottom = m.scrollHeight - m.scrollTop - m.clientHeight < 24;
+});
 
 function deliveryLabel(a, status) {
   if (status === 'sending') return 'Enviando mensagem…';
@@ -1298,6 +1307,7 @@ function openChat(a, focus, expand = false) {
   const p = el('p-chat'), wasOpen = !p.hidden;
   if (wasOpen && chatAgent === a) { if (expand) setMin('p-chat', false); if (focus) requestAnimationFrame(() => focusAgent(a)); return; }
   if (chatAgent !== a) el('chat-text').value = ''; // rascunho é por conversa
+  chatStickToBottom = true; // issue #68: toda conversa recém-aberta começa colada no final
   chatAgent = a; p.hidden = false;
   if (!wasOpen) setMin('p-chat', !expand);
   document.body.classList.add('chat-open');
@@ -1332,6 +1342,11 @@ document.querySelectorAll('.min').forEach((b) => (b.onclick = () => {
   const p = el(b.dataset.min), min = !p.classList.toggle('is-min');
   b.textContent = min ? '–' : '+'; b.setAttribute('aria-expanded', String(min));
   b.setAttribute('aria-label', (min ? 'Minimizar ' : 'Restaurar ') + (p.id === 'p-office' ? 'painel do escritório' : p.id === 'p-chat' ? 'conversa' : 'câmera'));
+  // Issue #68: minimizada, #chat-msgs fica display:none (scrollHeight 0) —
+  // ao restaurar, reaplica o scroll que renderChatMessages não conseguiu fazer.
+  if (p.id === 'p-chat' && min && chatStickToBottom) {
+    const msgs = el('chat-msgs'); msgs.scrollTop = msgs.scrollHeight;
+  }
 }));
 function minimize(id) { const p = el(id); if (!p.classList.contains('is-min')) p.querySelector('.min').click(); }
 
