@@ -9,8 +9,13 @@ import quadroSavanaUrl from './assets/quadro-savana.png';
 const Q = new URLSearchParams(location.search);
 // Issue #67 (revisão de Hélio): fora de ?demo=1, os agentes nascem ocultos —
 // só a posição real (1ª resposta de /api/status, com sucesso ou falha) os
-// revela. O prédio em si nunca depende disso.
+// revela. O prédio em si nunca depende disso. A interface de GUI (rodapé,
+// painel do escritório, controles de câmera) também fica escondida até lá
+// (.ui-pending no <body>, ver style.css): sem isso, o rodapé mostrava os
+// cards com os dados de exemplo (ex. "QA"/"Financeiro" aguardando) antes do
+// dado real chegar — achado de Hélio no candidato anterior.
 let agentsRevealed = Q.get('demo') === '1';
+if (!agentsRevealed) document.body.classList.add('ui-pending');
 const mobile = matchMedia('(max-width:760px)').matches;
 const stage = document.getElementById('stage');
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -688,6 +693,7 @@ AGENTS.forEach((a) => {
 function revealAgents() {
   if (agentsRevealed) return;
   agentsRevealed = true;
+  document.body.classList.remove('ui-pending');
   AGENTS.forEach((a) => placeSit(a, a.seat));
   syncDesks();
   renderUI();
@@ -808,6 +814,11 @@ function dirFor() {
   return DIR3.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), azimuth);
 }
 function panelPad() {
+  // Issue #67: enquanto a GUI está escondida (.ui-pending — carregamento),
+  // os painéis medem 0 (display:none), e cam.top = 0 inflaria pad.b para
+  // quase a tela inteira, quebrando o enquadramento inicial. Sem nenhum
+  // painel na tela, a margem base já é a correta.
+  if (document.body.classList.contains('ui-pending')) return { l: 16, r: 16, t: 16, b: 16 };
   const r = (el) => (el.hidden ? null : el.getBoundingClientRect());
   const o = r(document.getElementById('p-office')), c = r(document.getElementById('p-chat')), cam = document.getElementById('p-cam').getBoundingClientRect();
   const pad = { l: 16, r: 16, t: 16, b: innerHeight - cam.top + 8 };
