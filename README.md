@@ -128,7 +128,13 @@ Cada mesa mostra, sozinha, um de três estados:
 
 ### Abre já no lugar certo
 
-Ao carregar a página, cada agente aparece direto onde está de fato — na mesa, na Sala do Hélio ou no Lounge —, sem atravessar o escritório a partir de uma posição de exemplo. Daí em diante, as mudanças de estado são animadas com a caminhada.
+O prédio aparece **assim que a página abre**: salas, mesas e móveis já ficam visíveis e navegáveis. Enquanto o status real não chega, só aparece no topo um selo pequeno, **“Carregando agentes…”**. Os agentes, o painel do escritório, os controles de câmera e o rodapé ficam ocultos nesse intervalo, para que nunca apareçam dados de exemplo que não são verdadeiros. Quando chega a primeira resposta do status, o selo some e tudo aparece de uma vez, no desktop e no telefone.
+
+Cada agente surge direto onde está de fato — na mesa, na Sala do Hélio ou no Lounge —, sem atravessar o escritório a partir de uma posição de exemplo. Daí em diante, as mudanças de estado são animadas com a caminhada. Se a consulta ao status falhar, a interface aparece do mesmo jeito, para o escritório não ficar preso no carregamento.
+
+![Escritório durante o carregamento: a planta 3D completa, sem nenhum agente, e só o selo escuro “Carregando agentes…” no topo, sem painel, controles de câmera ou rodapé](docs/readme/carregando.jpg)
+
+<sub>Carregamento real, com a primeira resposta do status segurada por alguns segundos só para a captura. Quando os dados chegam, a tela fica como na [visão geral](#escritório-virtual-openbot).</sub>
 
 ### Desktop, tablet e telefone
 
