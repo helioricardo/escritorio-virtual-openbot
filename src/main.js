@@ -7,6 +7,10 @@ import quadroSavanaUrl from './assets/quadro-savana.png';
 // do ovo-bridge entra na issue #17, substituindo só a origem dos dados, não a cena.
 
 const Q = new URLSearchParams(location.search);
+// Issue #67 (revisão de Hélio): fora de ?demo=1, os agentes nascem ocultos —
+// só a posição real (1ª resposta de /api/status, com sucesso ou falha) os
+// revela. O prédio em si nunca depende disso.
+let agentsRevealed = Q.get('demo') === '1';
 const mobile = matchMedia('(max-width:760px)').matches;
 const stage = document.getElementById('stage');
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -676,7 +680,18 @@ AGENTS.forEach((a) => {
   a.sit = sitFigure(a.p); a.stand = standFigure(a.p);
   for (const f of [a.sit.g, a.stand.g]) f.traverse((o) => { if (o.isMesh) { o.userData.agent = a; clickables.push(o); } });
   placeSit(a, seatOf(a, a.status));
+  if (!agentsRevealed) { a.sit.g.visible = false; a.stand.g.visible = false; }
 });
+// Issue #67: revela todos os agentes na posição já calculada (de exemplo ou
+// real, a que estiver em a.seat nesse momento) — chamado uma única vez, no
+// 1º retorno (sucesso ou falha) de /api/status.
+function revealAgents() {
+  if (agentsRevealed) return;
+  agentsRevealed = true;
+  AGENTS.forEach((a) => placeSit(a, a.seat));
+  syncDesks();
+  renderUI();
+}
 // ---------- desempenho: junta a geometria de mesmo material (visual idêntico, muito menos chamadas de desenho) ----------
 function bake(node, skip = new Set()) {
   const plain = new Set(Object.values(mats));
@@ -979,7 +994,7 @@ function placeLabels() {
 }
 function labelContent(a) {
   a.tag._w = 0;
-  a.tag.hidden = !a.walk && !!a.seat.overflow;
+  a.tag.hidden = !agentsRevealed || (!a.walk && !!a.seat.overflow);
   const st = a.walk ? 'walking' : a.status;
   const act = a.tag.querySelector('.act');
   act.textContent = a.walk ? `A caminho: ${a.walk.dest}` : truncate(effectiveText(a), 60) || '';
@@ -1343,9 +1358,10 @@ el('rot-r').onclick = () => rotate(-Math.PI / 2);
 el('z-in').onclick = () => tween(controls.target.clone(), camera.position.clone(), Math.min(controls.maxZoom, camera.zoom * 1.3), 250);
 el('z-out').onclick = () => tween(controls.target.clone(), camera.position.clone(), Math.max(controls.minZoom, camera.zoom / 1.3), 250);
 el('v-labels').onclick = (e) => { const on = labels.classList.toggle('off'); e.currentTarget.setAttribute('aria-pressed', String(!on)); };
-// Issue #67: a cena fica coberta por uma tela de carregamento até o primeiro
-// status (de exemplo ou real) estar definitivo, pra não mostrar os agentes
-// saltando da posição de exemplo pra posição real.
+// Issue #67 (revisão de Hélio): esconde só o indicador de carregamento — a
+// cena (prédio) nunca ficou escondida; quem estava oculto eram os agentes
+// (ver agentsRevealed/revealAgents), pra não saltarem da posição de exemplo
+// pra posição real.
 function hideLoading() { el('loading').hidden = true; }
 // Demonstração só por parâmetro (?demo=1): não aparece na interface. Um passo a cada 8 s; tecla D adianta um passo.
 if (Q.get('demo') === '1') {
@@ -1417,8 +1433,10 @@ if (Q.get('demo') === '1') {
         if (Array.isArray(data.agents) && data.agents.length) applyRealStatus(data.agents);
       }
     } catch { /* bridge/status server fora do ar: mantém a última posição conhecida */ }
-    // Revela a cena depois da 1ª tentativa, com sucesso ou não — senão a tela
-    // de carregamento ficaria presa pra sempre se o bridge estiver fora do ar.
+    // Revela os agentes depois da 1ª tentativa, com sucesso ou não — senão o
+    // indicador de carregamento ficaria preso pra sempre se o bridge estiver
+    // fora do ar. O prédio já estava visível desde o início.
+    revealAgents();
     hideLoading();
   }
   pollStatus();

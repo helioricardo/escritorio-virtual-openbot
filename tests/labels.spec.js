@@ -29,6 +29,10 @@ test('rótulos próximos (QA e Financeiro no sofá da Sala do Hélio) nunca se s
   // próprio DESIGN.md (ponto 3 da regra), não um caso a cobrir aqui.
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
+  // Issue #67 (revisão de Hélio): fora de ?demo=1, os agentes (e os rótulos)
+  // só aparecem depois do 1º /api/status responder ou falhar — espera isso
+  // antes de medir os rótulos.
+  await expect.poll(() => page.evaluate(() => window.__office.AGENTS.find((a) => a.name === 'QA').tag.hidden)).toBe(false);
   // QA e Financeiro já nascem como "waiting" nos dados de exemplo, sentados
   // lado a lado no sofá da Sala do Hélio — o caso de colisão do roteiro do QA.
   const rects = await page.evaluate(() => {
