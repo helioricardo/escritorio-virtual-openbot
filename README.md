@@ -173,7 +173,21 @@ PORT=15173 STATUS_PORT=18787 npm run test:realtime
 
 Sem as variáveis, o comportamento é o mesmo de sempre (5173/8787). `workers:1` continua fixo de propósito (issue #44): a cena é WebGL/Three.js renderizada por software em modo headless, e duas abas do Chromium disputando a mesma CPU já é o bastante pra estourar timeout de clique/animação, independente de porta — confirmado de novo ao testar com `--workers=2` (issue #71): o tempo de parede não melhorou e um teste sensível a tempo (`activity-text.spec.js`) ficou intermitente.
 
-Durante iteração (antes do commit final), rodar só os arquivos de teste afetados pela mudança é mais rápido do que a suíte completa — ex. `npx playwright test tests/camera-follow.spec.js`. Reserve a rodada completa (`npm test` + `npm run test:realtime`) para o commit final do PR; a revisão independente do QA sempre roda a suíte completa à parte, isso não muda.
+Durante iteração (antes do commit final), rodar só os arquivos de teste afetados pela mudança é mais rápido do que a suíte completa — ex. `npx playwright test tests/camera-follow.spec.js`. Reserve a rodada completa para o commit final do PR; a revisão independente do QA sempre roda a suíte completa à parte, isso não muda.
+
+### Rodando só a área que o PR toca (issue #73)
+
+A suíte tem três grupos (projetos do Playwright), e cada PR geralmente só precisa de um durante a iteração:
+
+| Grupo | Comando | Specs | Quando usar |
+|---|---|---|---|
+| `backend` | `npm run test:backend` | `tests/status-server.spec.js` (API/relay/banco, sem `page.goto`) | PR que só toca `server/` ou `status-server.mjs` |
+| `default` | `npm test` | os demais specs de UI/cena 3D (câmera, rótulos, interações, carregamento, chat, etc.) | PR que toca `src/` (interface ou cena) |
+| `realtime` | `npm run test:realtime` | os 4 cenários `@realtime` (fluxo real completo, issue #44) | sempre, antes do commit final |
+
+O grupo `backend` não tem `workers:1` — ele não abre página/cena 3D, então não sofre a contenção de GPU/CPU que motivou essa trava (issue #44), e roda com `--workers=4` (42 testes em ~4s). `default` e `realtime` continuam exatamente como antes (workers:1, sem mudança de comportamento).
+
+Isso não substitui o gate final: **antes de abrir/fechar um PR, roda-se os três grupos** (`npm run test:full`, que encadeia `backend` → `default` → `realtime`), tanto pelo Dev quanto, de forma independente, pelo QA. A segmentação só acelera a iteração intermediária, candidato a candidato.
 
 ## Status real (`OPENBOT_DB_PATH`)
 
