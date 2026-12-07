@@ -20,10 +20,18 @@ import { defineConfig } from '@playwright/test';
 // cópia de trabalho — tentando subir seu próprio `npm run dev` na mesma
 // porta fixa ao mesmo tempo. Exportando PORT/STATUS_PORT antes do comando,
 // cada cópia isolada escolhe portas diferentes.
+// backend (issue #73): specs sem page.goto (sem cena 3D) não disputam
+// GPU/CPU de renderização, então não precisam da trava workers:1 — podem
+// paralelizar livremente. Hoje só tests/status-server.spec.js se qualifica;
+// qualquer novo spec de API/relay sem page.goto entra na lista `testMatch`
+// abaixo e sai da lista `testIgnore` do projeto default/realtime.
+const BACKEND_SPECS = ['**/status-server.spec.js'];
+
 const PORT = Number(process.env.PORT || 5173);
 const STATUS_PORT = Number(process.env.STATUS_PORT || 8787);
 const baseURL = `http://127.0.0.1:${PORT}`;
 export default defineConfig({testDir:'./tests', timeout:120000, expect:{timeout:15000}, workers:1, webServer:{command:'npm run dev',url:baseURL,reuseExistingServer:false,env:{PORT:String(PORT),STATUS_PORT:String(STATUS_PORT)}},use:{baseURL,headless:true},projects:[
-  {name:'default', grepInvert:/@realtime/},
-  {name:'realtime', grep:/@realtime/, retries:2, timeout:90000},
+  {name:'backend', testMatch:BACKEND_SPECS, fullyParallel:true},
+  {name:'default', grepInvert:/@realtime/, testIgnore:BACKEND_SPECS},
+  {name:'realtime', grep:/@realtime/, retries:2, timeout:90000, testIgnore:BACKEND_SPECS},
 ]});
