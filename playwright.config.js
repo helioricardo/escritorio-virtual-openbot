@@ -10,7 +10,20 @@ import { defineConfig } from '@playwright/test';
 // si só já atrasa cliques/animações o bastante para estourar timeout,
 // independente de qualquer asserção. Serializar custa mais tempo de parede,
 // mas remove essa fonte de instabilidade (issue #44).
-export default defineConfig({testDir:'./tests', timeout:120000, expect:{timeout:15000}, workers:1, webServer:{command:'npm run dev',url:'http://127.0.0.1:5173',reuseExistingServer:false},use:{baseURL:'http://127.0.0.1:5173',headless:true},projects:[
+//
+// PORT/STATUS_PORT (issue #71): configuráveis por env, com o mesmo default
+// de sempre (5173/8787) quando ninguém os define — não muda nada pra quem
+// já roda a suíte hoje. O problema que motivou a issue não era workers>1
+// dentro de uma mesma chamada (todos os workers de uma chamada compartilham
+// o único webServer que o Playwright já sobe, na mesma porta); era duas
+// CHAMADAS separadas de `playwright test` — cada agente com sua própria
+// cópia de trabalho — tentando subir seu próprio `npm run dev` na mesma
+// porta fixa ao mesmo tempo. Exportando PORT/STATUS_PORT antes do comando,
+// cada cópia isolada escolhe portas diferentes.
+const PORT = Number(process.env.PORT || 5173);
+const STATUS_PORT = Number(process.env.STATUS_PORT || 8787);
+const baseURL = `http://127.0.0.1:${PORT}`;
+export default defineConfig({testDir:'./tests', timeout:120000, expect:{timeout:15000}, workers:1, webServer:{command:'npm run dev',url:baseURL,reuseExistingServer:false,env:{PORT:String(PORT),STATUS_PORT:String(STATUS_PORT)}},use:{baseURL,headless:true},projects:[
   {name:'default', grepInvert:/@realtime/},
   {name:'realtime', grep:/@realtime/, retries:2, timeout:90000},
 ]});
