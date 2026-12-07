@@ -33,7 +33,9 @@ O painel da conversa é real: ao abrir um agente, ele carrega as **últimas 40 m
 
 O envio passa por um relay restrito no servidor, que só entrega mensagens aos 10 agentes do escritório e consulta o andamento; o navegador nunca vê o segredo do relay. Com `?demo=1`, a conversa mostra um histórico de exemplo e o envio fica desabilitado.
 
-<sub>Sem print: as conversas reais são privadas, e um print com o histórico de exemplo não mostraria a funcionalidade real.</sub>
+![Conversa real com o DevOps aberta no painel à direita: no topo, a frase de atividade atual dele; abaixo, as últimas mensagens reais do histórico, com horário; no fim, o campo “Escreva para DevOps…” e o botão Enviar. Na cena, o DevOps aparece selecionado na mesa do Tech Team e o cartão dele está destacado no rodapé](docs/readme/conversa-devops.jpg)
+
+<sub>Conversa real com o DevOps (histórico lido do banco do OpenBot, sem dados de exemplo), aberta pela seleção do agente.</sub>
 
 ### Status real, ao vivo e somente leitura
 
