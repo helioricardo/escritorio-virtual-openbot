@@ -156,6 +156,19 @@ O servidor inicia em `http://127.0.0.1:5173/`. Use os botões Planta completa e 
 
 Para identificar a sala de espera, selecione seu piso na planta completa; o nome aparece junto à sala e no painel. Para reproduzir as capturas locais, use Chromium em 1440×900 com DPR 1 e em 390×844 com DPR 3 e toque habilitado; capture a planta antes e depois de selecionar a sala.
 
+### Rodando a suíte em paralelo com outra cópia de trabalho (issue #71)
+
+`npm test`/`npm run test:realtime` sobem seu próprio `npm run dev` nas portas fixas 5173 (Vite) e 8787 (`status-server.mjs`). Duas cópias de trabalho isoladas rodando a suíte ao mesmo tempo (ex. Dev revisando uma issue e QA revisando outro PR) travam uma na porta da outra. Para evitar isso, exporte `PORT`/`STATUS_PORT` com valores diferentes em cada cópia antes de rodar:
+
+```sh
+PORT=15173 STATUS_PORT=18787 npm test
+PORT=15173 STATUS_PORT=18787 npm run test:realtime
+```
+
+Sem as variáveis, o comportamento é o mesmo de sempre (5173/8787). `workers:1` continua fixo de propósito (issue #44): a cena é WebGL/Three.js renderizada por software em modo headless, e duas abas do Chromium disputando a mesma CPU já é o bastante pra estourar timeout de clique/animação, independente de porta — confirmado de novo ao testar com `--workers=2` (issue #71): o tempo de parede não melhorou e um teste sensível a tempo (`activity-text.spec.js`) ficou intermitente.
+
+Durante iteração (antes do commit final), rodar só os arquivos de teste afetados pela mudança é mais rápido do que a suíte completa — ex. `npx playwright test tests/camera-follow.spec.js`. Reserve a rodada completa (`npm test` + `npm run test:realtime`) para o commit final do PR; a revisão independente do QA sempre roda a suíte completa à parte, isso não muda.
+
 ## Status real (`OPENBOT_DB_PATH`)
 
 Fora da prévia, o servidor local de status (`server/status-server.mjs`) lê o `openbot.db` diretamente, via `better-sqlite3` em modo `readonly: true`, apontado por `OPENBOT_DB_PATH` (ver `.env.example`). Não há mais chamada de rede a um bridge: isso substitui o antigo `BRIDGE_URL`/`BRIDGE_TOKEN` (ovo-bridge), que não é mais usado pelo código deste projeto — ver [ADR 0001](docs/adr/0001-derivacao-de-fase-real.md) e [ADR 0003](docs/adr/0003-mount-readonly-openbot-db.md).

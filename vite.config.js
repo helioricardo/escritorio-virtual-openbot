@@ -3,6 +3,11 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const STATUS_PORT = Number(process.env.STATUS_PORT || 8787);
+// Issue #71: porta do próprio Vite também configurável por env (default
+// inalterado, 5173) — sem isso, duas cópias de trabalho isoladas (ex. Dev e
+// QA revisando PRs diferentes ao mesmo tempo) não conseguem rodar `npm run
+// dev`/a suíte em paralelo: a segunda trava na porta fixa da primeira.
+const PORT = Number(process.env.PORT || 5173);
 const statusServerEntry = fileURLToPath(new URL('./server/status-server.mjs', import.meta.url));
 
 // Starts the local, read-only status process alongside Vite's dev/preview
@@ -47,6 +52,10 @@ const proxy = {
 export default defineConfig({
   base: '/escritorio-dev/',
   plugins: [statusServerPlugin()],
-  server: { proxy },
-  preview: { proxy, allowedHosts: ['apps.helioricardo.cloud'] },
+  server: { proxy, port: PORT, strictPort: true },
+  // `preview` só ganha a porta do env quando ninguém já passou --port na
+  // linha de comando (candidate-verification.mjs sempre passa o seu — a
+  // flag de CLI do Vite vence de qualquer forma, isso é só pra não mudar o
+  // padrão de quem roda `vite preview` sem flag nenhuma).
+  preview: { proxy, allowedHosts: ['apps.helioricardo.cloud'], port: PORT, strictPort: true },
 });
