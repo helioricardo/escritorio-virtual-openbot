@@ -1343,8 +1343,13 @@ el('rot-r').onclick = () => rotate(-Math.PI / 2);
 el('z-in').onclick = () => tween(controls.target.clone(), camera.position.clone(), Math.min(controls.maxZoom, camera.zoom * 1.3), 250);
 el('z-out').onclick = () => tween(controls.target.clone(), camera.position.clone(), Math.max(controls.minZoom, camera.zoom / 1.3), 250);
 el('v-labels').onclick = (e) => { const on = labels.classList.toggle('off'); e.currentTarget.setAttribute('aria-pressed', String(!on)); };
+// Issue #67: a cena fica coberta por uma tela de carregamento até o primeiro
+// status (de exemplo ou real) estar definitivo, pra não mostrar os agentes
+// saltando da posição de exemplo pra posição real.
+function hideLoading() { el('loading').hidden = true; }
 // Demonstração só por parâmetro (?demo=1): não aparece na interface. Um passo a cada 8 s; tecla D adianta um passo.
 if (Q.get('demo') === '1') {
+  hideLoading(); // dados de exemplo já são a posição final, sem busca assíncrona
   setInterval(demoStep, 8000);
   addEventListener('keydown', (e) => { if ((e.key === 'd' || e.key === 'D') && !e.target.closest('textarea,input')) demoStep(); });
 } else {
@@ -1412,6 +1417,9 @@ if (Q.get('demo') === '1') {
         if (Array.isArray(data.agents) && data.agents.length) applyRealStatus(data.agents);
       }
     } catch { /* bridge/status server fora do ar: mantém a última posição conhecida */ }
+    // Revela a cena depois da 1ª tentativa, com sucesso ou não — senão a tela
+    // de carregamento ficaria presa pra sempre se o bridge estiver fora do ar.
+    hideLoading();
   }
   pollStatus();
   setInterval(pollStatus, 5000);
