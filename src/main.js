@@ -2,6 +2,8 @@ import './style.css';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import quadroSavanaUrl from './assets/quadro-savana.png';
+import { marked } from 'marked';
+import DOMPurify from 'dompurify';
 // Cena voxel do escritório completo (issue #16), portada da prévia aprovada (r3).
 // Pessoas, status e atividades aqui ainda são DADOS DE EXEMPLO: a leitura real
 // do ovo-bridge entra na issue #17, substituindo só a origem dos dados, não a cena.
@@ -1121,10 +1123,25 @@ function formatMsgTime(iso) {
   return d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 }
 
+// Issue #64: o texto das mensagens vem de agentes/relay — fonte não confiável
+// de conteúdo. `marked` converte negrito/itálico/links/listas/quebras de linha
+// em HTML; `DOMPurify` sanitiza esse HTML antes de injetar no DOM, removendo
+// qualquer `<script>`/handler de evento embutido no texto da mensagem.
+marked.setOptions({ breaks: true, gfm: true });
+DOMPurify.addHook('afterSanitizeAttributes', (node) => {
+  if (node.tagName === 'A') {
+    node.setAttribute('target', '_blank');
+    node.setAttribute('rel', 'noopener noreferrer');
+  }
+});
+function renderMessageHtml(text) {
+  return DOMPurify.sanitize(marked.parse(text ?? ''));
+}
+
 function appendChatMessage(msgsEl, { role, text, createdAt, pending, error }) {
   const m = document.createElement('div');
   m.className = 'msg' + (role === 'user' ? ' me' : '') + (pending ? ' pending' : '') + (error ? ' error' : '');
-  m.textContent = text;
+  m.innerHTML = renderMessageHtml(text);
   const t = document.createElement('time');
   t.textContent = pending ? 'em andamento' : formatMsgTime(createdAt);
   m.append(t);
@@ -1380,6 +1397,18 @@ document.querySelectorAll('.min').forEach((b) => (b.onclick = () => {
   }
 }));
 function minimize(id) { const p = el(id); if (!p.classList.contains('is-min')) p.querySelector('.min').click(); }
+// Issue #64: maximizar a conversa (sobretudo mobile/iOS, onde o popup fica
+// pequeno demais pra ler com conforto), com volta ao tamanho normal no mesmo
+// botão. Maximizar também desfaz a minimização, para o conteúdo ficar visível.
+document.querySelectorAll('.max').forEach((b) => (b.onclick = () => {
+  const p = el(b.dataset.max);
+  if (p.classList.contains('is-min')) p.querySelector('.min').click();
+  const max = p.classList.toggle('is-max');
+  b.setAttribute('aria-pressed', String(max));
+  b.setAttribute('aria-label', max ? 'Restaurar tamanho normal da conversa' : 'Maximizar conversa');
+  b.textContent = max ? '⤡' : '⤢';
+  if (chatStickToBottom) { const msgs = el('chat-msgs'); msgs.scrollTop = msgs.scrollHeight; }
+}));
 
 el('v-home').onclick = () => overview(650);
 el('v-3d').onclick = () => { if (mode !== '3d') { mode = '3d'; applyMode(); overview(650); } };
