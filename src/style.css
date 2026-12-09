@@ -28,8 +28,9 @@ body.ui-pending .office,body.ui-pending .cam,body.ui-pending .dock{display:none}
 .panel{position:fixed;z-index:5;background:var(--panel);backdrop-filter:blur(12px) saturate(1.15);-webkit-backdrop-filter:blur(12px) saturate(1.15);
   border:1px solid var(--line);border-radius:var(--r);box-shadow:0 2px 0 rgba(122,90,60,.18),0 12px 28px rgba(40,46,56,.18)}
 .ph{display:flex;align-items:center;gap:10px;padding:10px 10px 10px 12px}
-.min,.x{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;font-size:18px;font-weight:800;color:var(--muted);background:rgba(60,48,36,.06);flex:none}
-.min:hover,.x:hover{background:rgba(60,48,36,.12);color:var(--ink)}
+.min,.x,.max{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;font-size:18px;font-weight:800;color:var(--muted);background:rgba(60,48,36,.06);flex:none}
+.min:hover,.x:hover,.max:hover{background:rgba(60,48,36,.12);color:var(--ink)}
+.max{font-size:14px}
 .panel.is-min .pbody{display:none}
 
 /* Escritório */
@@ -77,6 +78,9 @@ body.ui-pending .office,body.ui-pending .cam,body.ui-pending .dock{display:none}
 /* Conversa */
 .chat{top:var(--gap);right:var(--gap);width:370px;bottom:calc(var(--dock) + 72px);display:flex;flex-direction:column}
 .chat.is-min{bottom:auto}
+/* Issue #64: maximizar a conversa (sobretudo mobile/iOS, onde o popup fica
+   pequeno demais pra ler) — ocupa a tela inteira, respeitando o rodapé. */
+.chat.is-max{top:var(--gap);left:var(--gap);right:var(--gap);bottom:calc(var(--dock) + 12px);width:auto}
 .chat .who{flex:1;min-width:0}
 .chat .who b{font-size:15px}
 .role{font-size:11px;font-weight:800;color:#8a5a22;background:rgba(224,138,44,.16);border-radius:6px;padding:2px 6px;margin-left:4px;vertical-align:2px}
@@ -84,10 +88,21 @@ body.ui-pending .office,body.ui-pending .cam,body.ui-pending .dock{display:none}
 .chat .pbody{flex:1;min-height:0;display:flex;flex-direction:column;gap:10px;padding:0 12px 12px}
 .notice{margin:0;font-size:11.5px;color:#8a5a22;background:rgba(224,138,44,.12);border:1px dashed rgba(224,138,44,.5);border-radius:10px;padding:7px 9px}
 .msgs{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:8px;padding:2px}
-.msg{max-width:86%;font-size:13px;line-height:1.4;padding:9px 11px;border-radius:12px;background:var(--panel-2);border:1px solid var(--line);white-space:pre-wrap;word-break:break-word}
+.msg{max-width:86%;font-size:13px;line-height:1.4;padding:9px 11px;border-radius:12px;background:var(--panel-2);border:1px solid var(--line);word-break:break-word}
 .msg.me{align-self:flex-end;background:#f1dfc4;border-color:rgba(176,132,88,.35)}
 .msg.pending{opacity:.8;font-style:italic}
 .msg.error{background:#fef2f2;border-color:#f5c2c0;color:#991b1b}
+/* Issue #64: o texto vira HTML (marked + DOMPurify) — estiliza os elementos
+   que o Markdown pode gerar dentro do balão de mensagem. */
+.msg>:first-child{margin-top:0}
+.msg>:last-child{margin-bottom:0}
+.msg p{margin:0 0 6px}
+.msg ul,.msg ol{margin:0 0 6px;padding-left:20px}
+.msg li{margin:2px 0}
+.msg a{color:#1f5fae;text-decoration:underline;word-break:break-all}
+.msg code{font-size:12px;background:rgba(60,48,36,.08);border-radius:4px;padding:1px 4px}
+.msg pre{margin:0 0 6px;overflow-x:auto;background:rgba(60,48,36,.08);border-radius:8px;padding:8px}
+.msg pre code{background:none;padding:0}
 .chat-empty{margin:auto 0;text-align:center;font-size:12.5px;color:var(--muted);padding:16px 8px}
 .msg time{display:block;font-size:10.5px;color:var(--muted);margin-top:4px}
 .composer span{display:block;font-size:10px;font-weight:900;letter-spacing:.12em;color:var(--muted);margin-bottom:4px;text-transform:uppercase}
@@ -167,6 +182,7 @@ body.ui-pending .office,body.ui-pending .cam,body.ui-pending .dock{display:none}
   .office.is-min .brand small{display:none}
   .chat{left:var(--gap);right:var(--gap);width:auto;top:auto;bottom:calc(var(--dock) + 8px);height:min(50%,430px)}
   .chat.is-min{height:auto;top:70px;bottom:auto} /* minimizada: abaixo da barra do escritório, sem cobrir a câmera */
+  .chat.is-max{top:var(--gap);bottom:calc(var(--dock) + 8px);height:auto} /* issue #64: ocupa quase a tela inteira no mobile/iOS */
   .cam{left:var(--gap);right:var(--gap);transform:none;bottom:calc(var(--dock) + 8px);max-width:none;justify-content:center}
   .cam .pbody{flex-wrap:wrap;justify-content:center}
   .cam.is-min{left:auto}

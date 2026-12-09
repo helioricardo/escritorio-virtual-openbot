@@ -37,6 +37,14 @@ O envio passa por um relay restrito no servidor, que só entrega mensagens aos 1
 
 <sub>Conversa real com o DevOps (histórico lido do banco do OpenBot, sem dados de exemplo), aberta pela seleção do agente.</sub>
 
+**Mensagens formatadas.** As mensagens aparecem como o agente escreveu: **negrito**, *itálico*, listas, quebras de linha e links clicáveis, que abrem numa aba nova. O conteúdo que vem dos agentes é tratado como não confiável: todo HTML passa por uma limpeza antes de aparecer, então scripts, `iframe` e links `javascript:` ou `data:` não são executados.
+
+**Maximizar a conversa.** O botão **⤢**, ao lado de minimizar e fechar, abre a conversa na tela quase inteira, deixando só o rodapé à vista. É o jeito confortável de ler respostas longas no telefone. O mesmo botão volta ao tamanho normal; se a conversa estava minimizada, maximizar já a reabre.
+
+<img src="docs/readme/chat-maximizado.jpg" alt="Conversa real com o Design maximizada num telefone: o painel ocupa a tela acima do rodapé, e a mensagem mostra uma lista com itens em negrito, seguida do campo de mensagem e do botão Enviar" width="320">
+
+<sub>Telefone (390×844), conversa real com o Design maximizada, com lista e negrito renderizados.</sub>
+
 ### Status real, ao vivo e somente leitura
 
 O selo **“Ao vivo · somente leitura”** indica que a cena está usando o estado real dos agentes, lido diretamente do `openbot.db`. Os contadores mostram quantos estão trabalhando, quantos precisam de você e quantos estão sem tarefa; os filtros destacam cada grupo. Um agente que aguarda outro agente continua na própria mesa, como trabalhando.
