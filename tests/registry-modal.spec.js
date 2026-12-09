@@ -83,6 +83,11 @@ test('seletor de sala: só as 4 salas de trabalho, com ocupação e "lotado" par
   await expect(coworkChip).toContainText('Coworking (3/10)');
   await expect(coworkChip).not.toContainText('lotado');
   await expect(coworkChip.locator('input')).toBeEnabled();
+
+  // Revisão 2b (Design, 09/12): com pelo menos uma sala lotada, uma única
+  // frase (fora dos chips) explica que dá para pedir mudança de layout ao Tech.
+  await expect(dialog.locator('#reg-layout-hint')).toHaveCount(1);
+  await expect(dialog.locator('#reg-layout-hint')).toHaveText('Para abrir vaga em uma sala lotada, peça ao Tech uma mudança de layout.');
 });
 
 test('sem diferença no cadastro: o diálogo não aparece', async ({ page }) => {
@@ -100,7 +105,7 @@ test('"Decidir depois" fecha sem gravar e mostra a faixa de pendência (fora do 
   await mockStatus(page, {}, {}, { unregistered: [NEW_AGENT], missing: [] });
   await page.goto('/');
 
-  const dialog = page.locator('#p-registry'), banner = page.locator('#registry-banner');
+  const dialog = page.locator('#p-registry'), banner = page.locator('#registry-banner'), dot = page.locator('#office-min-dot');
   await expect(dialog).toBeVisible();
   await expect(banner).toBeHidden(); // nunca junto com o diálogo aberto
   await dialog.locator('#registry-later').click();
@@ -108,6 +113,14 @@ test('"Decidir depois" fecha sem gravar e mostra a faixa de pendência (fora do 
   await expect(banner).toBeVisible();
   await expect(banner).toContainText('1 agente aguardando cadastro');
   await expect(page.locator('#p-office > .pbody > #registry-banner')).toHaveCount(1); // faixa no corpo, não no cabeçalho
+
+  // Revisão 2b (Design, 09/12): o ponto no botão "–" só aparece minimizado —
+  // com o painel aberto a faixa já avisa, o ponto duplicava o aviso.
+  await expect(dot).toBeHidden();
+  await page.locator('[data-min="p-office"]').click();
+  await expect(dot).toBeVisible();
+  await page.locator('[data-min="p-office"]').click();
+  await expect(dot).toBeHidden();
 
   await banner.click();
   await expect(dialog).toBeVisible();

@@ -1523,15 +1523,24 @@ if (Q.get('demo') === '1') {
     if (registryDiff.unregistered.length) {
       const sec = document.createElement('section'); sec.className = 'reg-group';
       sec.innerHTML = `<h3>Novos no OpenBot (${registryDiff.unregistered.length})</h3>`;
+      // Revisão 2b (Design, 09/12): a ocupação é a mesma para todo o grupo —
+      // a frase sobre pedir mudança de layout ao Tech aparece uma única vez,
+      // depois do último cartão, nunca repetida por agente.
+      const anyRoomFull = WORK_ROOMS.some((id) => roomFreeInfo(id).free <= 0);
       sortByName(registryDiff.unregistered).forEach((a) => {
         const dup = registryDiff.unregistered.filter((x) => x.name === a.name).length > 1;
         const headId = `reg-head-${a.id}`, qId = `reg-q-${a.id}`;
         const { chips, allFull } = roomChipsHtml(a.id);
         const row = document.createElement('div'); row.className = 'reg-row'; row.dataset.agentId = a.id;
-        row.innerHTML = `<div class="reg-head"><span class="reg-avatar" aria-hidden="true">${initialOf(a.name)}</span><div><b id="${headId}">${escapeHtml(a.name)}</b><small>Agente novo no OpenBot</small>${dup ? '<small class="reg-dup">outro agente com o mesmo nome</small>' : ''}</div></div><p class="reg-q" id="${qId}">Em qual sala o ${escapeHtml(a.name)} vai trabalhar?</p><div class="reg-chips" role="radiogroup" aria-labelledby="${headId} ${qId}">${chips}</div>${allFull ? '<p class="reg-full-hint">Nenhuma sala com mesa livre.</p>' : ''}`;
+        row.innerHTML = `<div class="reg-head"><span class="reg-avatar" aria-hidden="true">${initialOf(a.name)}</span><div><b id="${headId}">${escapeHtml(a.name)}</b><small>Agente novo no OpenBot</small>${dup ? '<small class="reg-dup">outro agente com o mesmo nome</small>' : ''}</div></div><p class="reg-q" id="${qId}">Em qual sala o ${escapeHtml(a.name)} vai trabalhar?</p><div class="reg-chips" role="radiogroup" aria-labelledby="${headId} ${qId}"${anyRoomFull ? ' aria-describedby="reg-layout-hint"' : ''}>${chips}</div>${allFull ? '<p class="reg-full-hint">Nenhuma sala com mesa livre.</p>' : ''}`;
         row.querySelectorAll('input[type=radio]').forEach((inp) => inp.addEventListener('change', () => { registryDecisions.set(a.id, inp.value); updateRegistryFooter(); }));
         sec.append(row);
       });
+      if (anyRoomFull) {
+        const hint = document.createElement('p'); hint.className = 'reg-layout-hint'; hint.id = 'reg-layout-hint';
+        hint.textContent = 'Para abrir vaga em uma sala lotada, peça ao Tech uma mudança de layout.';
+        sec.append(hint);
+      }
       regBody.append(sec);
     }
     if (registryDiff.missing.length) {
@@ -1565,8 +1574,10 @@ if (Q.get('demo') === '1') {
         ? `${total} alteraç${total === 1 ? 'ão' : 'ões'} de cadastro pendente${total === 1 ? '' : 's'}`
         : `${total} agente${total === 1 ? '' : 's'} aguardando cadastro`;
     }
-    officeMinDot.hidden = !pending;
     const isMin = el('p-office').classList.contains('is-min');
+    // Revisão 2b (Design, 09/12): o ponto só aparece minimizado — com o
+    // painel aberto a própria faixa já avisa, o ponto duplicava o aviso.
+    officeMinDot.hidden = !(pending && isMin);
     officeMin.setAttribute('aria-label', (isMin ? 'Restaurar' : 'Minimizar') + ' painel do escritório' + (pending ? `, ${total} cadastro${total === 1 ? '' : 's'} pendente${total === 1 ? '' : 's'}` : ''));
   }
   function registryTrapKeydown(e) {
