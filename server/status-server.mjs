@@ -495,9 +495,12 @@ export function createStatusServer(options = {}) {
       // o agente entra no cadastro e fica gravada aqui — uma troca de sala
       // (mesmo agentId já cadastrado) NUNCA gera uma paleta nova, senão o
       // visual dele mudaria de uma hora para outra sem motivo.
-      const p = existing.find((entry) => entry.id === agentId)?.p || generatePalette(agentId);
+      // 6ª rodada: característica vai em `profile` (mesmo esquema dos 9 fixos);
+      // `p` solto na entrada é o formato antigo, ainda aceito na leitura.
+      const previous = existing.find((entry) => entry.id === agentId);
+      const p = previous?.profile?.p || previous?.p || generatePalette(agentId);
       const entries = existing.filter((entry) => entry.id !== agentId);
-      entries.push({ id: agentId, name, room, p });
+      entries.push({ id: agentId, name, room, profile: { ...previous?.profile, p }, ...(previous?.status ? { status: previous.status } : {}) });
       writeAgentRegistry(registryPath, entries);
       poll();
       sendJson(res, 200, cache);

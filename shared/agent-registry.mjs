@@ -11,10 +11,14 @@ export const ROOMS = ['helio', 'bot', 'lounge', 'tech', 'areas', 'cowork'];
 // leitura de dbPath em readAgentPhases: cada chamada reabre o arquivo, sem
 // cache em memória, para nunca exigir reinício do processo depois de uma
 // escrita (própria ou de outro processo apontando para o mesmo arquivo).
+// Formato do arquivo (issue #62, 6ª rodada): objeto { _help, agents } — _help
+// é só documentação para quem edita o arquivo à mão, ignorada aqui. Um array
+// puro (formato antigo) continua aceito.
 export function readAgentRegistry(path) {
   try {
     const data = JSON.parse(readFileSync(path, 'utf8'));
-    return Array.isArray(data) ? data : [];
+    if (Array.isArray(data)) return data;
+    return Array.isArray(data?.agents) ? data.agents : [];
   } catch {
     return [];
   }
@@ -23,9 +27,16 @@ export function readAgentRegistry(path) {
 // Escrita atômica (grava num arquivo temporário no mesmo diretório e troca
 // com rename) para nunca deixar o arquivo truncado/inválido para um leitor
 // concorrente (ex. o relay, lendo no meio de uma escrita do status-server).
+// Se o arquivo atual já é { _help, agents }, só a lista `agents` é trocada —
+// o bloco de ajuda sobrevive a cada cadastro/remoção feito pela UI.
 export function writeAgentRegistry(path, entries) {
+  let doc = entries;
+  try {
+    const current = JSON.parse(readFileSync(path, 'utf8'));
+    if (current && !Array.isArray(current) && typeof current === 'object') doc = { ...current, agents: entries };
+  } catch { /* arquivo ausente/inválido: grava só a lista */ }
   const tmpPath = `${path}.tmp-${process.pid}-${Date.now()}`;
-  writeFileSync(tmpPath, `${JSON.stringify(entries, null, 2)}\n`);
+  writeFileSync(tmpPath, `${JSON.stringify(doc, null, 2)}\n`);
   renameSync(tmpPath, path);
 }
 

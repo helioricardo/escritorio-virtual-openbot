@@ -417,13 +417,16 @@ test('POST /registry/assign cadastra o agente novo na sala escolhida e some do d
     assert.equal(onDisk[1].room, 'cowork');
     // Issue #62 (3ª rodada): a paleta visual sorteada (p) é gravada no cadastro
     // na criação e nunca mais muda — sem "shirt" (camisa continua vindo da
-    // cor real capturada no OpenBot, issue #41).
-    assert.ok(onDisk[1].p, 'paleta (p) deve ser gravada no cadastro na criação');
-    assert.equal(onDisk[1].p.shirt, undefined);
-    assert.ok('pants' in onDisk[1].p);
-    assert.ok('skin' in onDisk[1].p);
-    assert.ok('hair' in onDisk[1].p);
-    assert.ok('style' in onDisk[1].p);
+    // cor real capturada no OpenBot, issue #41). 6ª rodada: característica
+    // fica em `profile` (mesmo esquema dos 9 fixos), não solta na entrada.
+    const p = onDisk[1].profile?.p;
+    assert.ok(p, 'paleta (profile.p) deve ser gravada no cadastro na criação');
+    assert.equal(onDisk[1].p, undefined);
+    assert.equal(p.shirt, undefined);
+    assert.ok('pants' in p);
+    assert.ok('skin' in p);
+    assert.ok('hair' in p);
+    assert.ok('style' in p);
   });
 });
 
@@ -436,7 +439,7 @@ test('POST /registry/assign reaproveita a paleta já sorteada ao trocar a sala d
     });
     assert.equal(first.status, 200);
     const afterFirst = JSON.parse(readFileSync(registryPath, 'utf8'));
-    const palette = afterFirst.find((entry) => entry.id === 'agent-wpp-1').p;
+    const palette = afterFirst.find((entry) => entry.id === 'agent-wpp-1').profile.p;
 
     const second = await fetch(`${url}/registry/assign`, {
       method: 'POST',
@@ -447,7 +450,7 @@ test('POST /registry/assign reaproveita a paleta já sorteada ao trocar a sala d
     const afterSecond = JSON.parse(readFileSync(registryPath, 'utf8'));
     const entry = afterSecond.find((e) => e.id === 'agent-wpp-1');
     assert.equal(entry.room, 'tech');
-    assert.deepEqual(entry.p, palette, 'a paleta não deve mudar ao trocar de sala');
+    assert.deepEqual(entry.profile.p, palette, 'a paleta não deve mudar ao trocar de sala');
   });
 });
 

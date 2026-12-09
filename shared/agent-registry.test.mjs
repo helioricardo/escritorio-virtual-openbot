@@ -74,3 +74,25 @@ test('diffAgentRegistry sem diferença nenhuma devolve as duas listas vazias', (
   const live = [{ id: 'agent-1', name: 'Dev' }];
   assert.deepEqual(diffAgentRegistry(registry, live), { unregistered: [], missing: [] });
 });
+
+// Issue #62 (6ª rodada): o arquivo de cadastro passou a ser um objeto
+// { _help, agents } — o bloco de ajuda (_help) vive no próprio arquivo,
+// ignorado pelo código, e sobrevive às regravações do servidor.
+test('readAgentRegistry lê a lista "agents" do formato { _help, agents } e ignora _help', () => {
+  withTmpDir((dir) => {
+    const path = join(dir, 'reg.json');
+    writeFileSync(path, JSON.stringify({ _help: { salas: ['tech'] }, agents: [{ id: 'agent-1', name: 'Dev', room: 'tech' }] }));
+    assert.deepEqual(readAgentRegistry(path), [{ id: 'agent-1', name: 'Dev', room: 'tech' }]);
+  });
+});
+
+test('writeAgentRegistry preserva o bloco _help ao regravar a lista de agentes', () => {
+  withTmpDir((dir) => {
+    const path = join(dir, 'reg.json');
+    const help = { salas: ['tech', 'cowork'] };
+    writeFileSync(path, JSON.stringify({ _help: help, agents: [] }));
+    const entries = [{ id: 'agent-1', name: 'Dev', room: 'tech' }];
+    writeAgentRegistry(path, entries);
+    assert.deepEqual(JSON.parse(readFileSync(path, 'utf8')), { _help: help, agents: entries });
+  });
+});

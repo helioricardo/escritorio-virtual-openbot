@@ -1,12 +1,384 @@
-[
-  { "id": "agent-d51787e5-77d8-4e6f-b26d-45ca7e97cc1d", "name": "Bot", "room": "bot", "deskIndex": 0, "p": { "pants": "#2c2838", "skin": "#e2b48c", "hair": "#2b2b30", "style": "short", "collar": "#efe9f5" } },
-  { "id": "agent-41d9a9a5-7169-442a-8f9a-4fef1a6ff3dc", "name": "Tech", "room": "tech", "deskIndex": 4, "p": { "pants": "#2e3a4a", "skin": "#e8c4a0", "hair": "#3a2a20", "style": "short", "glasses": true, "collar": "#e9eef2" } },
-  { "id": "agent-9e330299-10f6-4a63-ab7e-0cb17c5e254a", "name": "Design", "room": "tech", "deskIndex": 0, "p": { "pants": "#3b3442", "skin": "#f0cfae", "hair": "#b5562e", "style": "long", "collar": "#f2e6dc" } },
-  { "id": "agent-e2936f9f-b8ca-4be5-9da1-46de14e7ab7c", "name": "Dev", "room": "tech", "deskIndex": 1, "p": { "pants": "#2b2f3a", "skin": "#a8754f", "hair": "#1b1b1f", "style": "short", "glasses": true } },
-  { "id": "agent-161d59e1-ae11-4ddc-9a9c-042fd27f458d", "name": "QA", "room": "tech", "deskIndex": 2, "p": { "pants": "#4a4036", "skin": "#d9a77f", "hair": "#2a1d16", "style": "bun" } },
-  { "id": "agent-4a96e6e9-3552-4cab-8453-5da86cde21e7", "name": "DevOps", "room": "tech", "deskIndex": 3, "p": { "pants": "#2f3a2d", "skin": "#c18a63", "hair": "#6b6f75", "style": "short" } },
-  { "id": "agent-c322431d-881c-4950-b992-8638705ab296", "name": "Financeiro", "room": "areas", "deskIndex": 0, "p": { "pants": "#263445", "skin": "#f0cfae", "hair": "#5a3a22", "style": "bun", "collar": "#f2f4f7" } },
-  { "id": "agent-31ab9ca7-28ff-4aad-9737-f67e9c1c8ba8", "name": "WhatsApp Orchestrator", "room": "cowork", "deskIndex": 2, "p": { "pants": "#26352c", "skin": "#e7c3a0", "hair": "#a0522d", "style": "short" } },
-  { "id": "agent-ce52fe8e-de5d-48de-b30c-114d020777bf", "name": "Domus", "room": "cowork", "deskIndex": 1, "p": { "pants": "#3d3a33", "skin": "#8d5e3f", "hair": "#151515", "style": "short" } },
-  { "id": "agent-ec15a81f-f992-4ec6-831e-017b66c8e32b", "name": "Curador Digital", "room": "cowork", "deskIndex": 0, "p": { "pants": "#3a2f38", "skin": "#c99470", "hair": "#1e1a1a", "style": "long", "glasses": true } }
-]
+{
+  "_help": {
+    "sobre": "Cadastro dos agentes do Escritório (issue #62). Este bloco _help é só documentação: o código ignora _help e lê apenas a lista 'agents'. O servidor preserva _help ao gravar cadastros novos pela UI.",
+    "entrada": {
+      "id": "Id real do agente no OpenBot (ex. 'agent-d51787e5-...'). É o que o servidor compara com o OpenBot e o que o relay libera.",
+      "name": "Nome exibido; também casa a cor real da camisa vinda do OpenBot (#41).",
+      "room": "Sala de trabalho (casa) do agente. Ver 'salas'.",
+      "profile": "CARACTERÍSTICAS fixas do agente, definidas no setup (ver 'profile').",
+      "status": "Só PLACEHOLDERS do estado inicial (modo demo / antes do 1º poll). O poll de /status sobrescreve tudo ao vivo."
+    },
+    "profile": {
+      "slug": "Só nos 9 fixos: id interno curto da cena (ex. 'bot', 'dev'), usado em links ?walk=dev:working e testes. NÃO é o id do OpenBot. Dinâmicos não têm slug: o id interno deles é o próprio id do OpenBot.",
+      "role": "Cargo exibido no card.",
+      "deskIndex": "Só nos fixos: qual mesa da sala ele ocupa (0 = primeira mesa construída da sala). Sem deskIndex o agente pega a primeira mesa livre da sala.",
+      "items": "Objetos sobre a mesa (lista; ordem não importa). Ver 'itensDeMesa'.",
+      "via": "Regra de rota para sair/entrar na mesa. Ver 'vias'. null = vai direto, sem desvio.",
+      "p": "Aparência. Ver 'aparencia'. Agentes novos ganham p sorteado uma única vez no cadastro (sem shirt)."
+    },
+    "status": {
+      "status": "working | waiting | idle",
+      "act": "Texto da atividade (pode ser vazio).",
+      "work": "Opcional: texto usado quando volta a trabalhar."
+    },
+    "salas": {
+      "tech": "Tech Team",
+      "bot": "Sala do Bot",
+      "areas": "Áreas",
+      "cowork": "Coworking"
+    },
+    "itensDeMesa": [
+      "mug",
+      "books",
+      "plant",
+      "papers",
+      "lamp"
+    ],
+    "vias": {
+      "tech": "Tech Team: fileira de trás sai pelo corredor x=-14.7",
+      "areas": "Áreas: fileira de trás sai por x=2.4",
+      "cowork": "Coworking: fileira de trás sai por x=14.4",
+      "bot": "Sala do Bot: sai por x=-5.2",
+      "null": "sem desvio (ex. mesa do Tech)"
+    },
+    "aparencia": {
+      "shirt": "Cor PADRÃO da camisa (hex). Só fallback: assim que a cor real do agente chega do OpenBot, ela substitui a camisa ao vivo (#41). Dinâmicos não gravam shirt.",
+      "longSleeve": "true = manga longa da mesma cor da camisa.",
+      "pants": [
+        "#2c2838",
+        "#2e3a4a",
+        "#2b2f3a",
+        "#4a4036",
+        "#2f3a2d",
+        "#3d3a33"
+      ],
+      "skin": [
+        "#f0cfae",
+        "#e8c4a0",
+        "#e2b48c",
+        "#d9a77f",
+        "#c99470",
+        "#c18a63",
+        "#a8754f",
+        "#8d5e3f",
+        "#6e4a33"
+      ],
+      "hair": [
+        "#a0522d",
+        "#b5562e",
+        "#c9a56a",
+        "#151515",
+        "#1e1a1a",
+        "#2a1d16",
+        "#3a2a20",
+        "#5a3a22",
+        "#6b6f75"
+      ],
+      "style": [
+        "short",
+        "long",
+        "bun"
+      ],
+      "glasses": "true | false",
+      "collar": [
+        "#f2f4f7",
+        "#efe9f5",
+        "#f2e6dc",
+        "#e9eef2",
+        "(omitir = sem colarinho)"
+      ],
+      "shirtSugestoes": [
+        "#c8463f",
+        "#e0662e",
+        "#d6a531",
+        "#7fae3a",
+        "#3a9f6e",
+        "#45b3c0",
+        "#3f7fc4",
+        "#5a63b8",
+        "#7c5bc4",
+        "#c4529a"
+      ],
+      "nota": "As listas são as paletas curadas do Design (shared/agent-palette.mjs e HUE_SHIRT em src/main.js); qualquer hex '#rrggbb' funciona. Alguns fixos usam tons fora da lista e ficam assim de propósito, para não mudar o visual atual."
+    }
+  },
+  "agents": [
+    {
+      "id": "agent-d51787e5-77d8-4e6f-b26d-45ca7e97cc1d",
+      "name": "Bot",
+      "room": "bot",
+      "profile": {
+        "slug": "bot",
+        "role": "Gerência",
+        "deskIndex": 0,
+        "items": [
+          "books",
+          "lamp",
+          "mug"
+        ],
+        "via": "bot",
+        "p": {
+          "shirt": "#7b5ea7",
+          "pants": "#2c2838",
+          "skin": "#e2b48c",
+          "hair": "#2b2b30",
+          "style": "short",
+          "collar": "#efe9f5"
+        }
+      },
+      "status": {
+        "status": "working",
+        "act": "Coordenando as equipes"
+      }
+    },
+    {
+      "id": "agent-41d9a9a5-7169-442a-8f9a-4fef1a6ff3dc",
+      "name": "Tech",
+      "room": "tech",
+      "profile": {
+        "slug": "tech",
+        "role": "Tech Lead",
+        "deskIndex": 4,
+        "items": [
+          "books",
+          "lamp",
+          "mug"
+        ],
+        "via": null,
+        "p": {
+          "shirt": "#4f6f86",
+          "pants": "#2e3a4a",
+          "skin": "#e8c4a0",
+          "hair": "#3a2a20",
+          "style": "short",
+          "glasses": true,
+          "collar": "#e9eef2"
+        }
+      },
+      "status": {
+        "status": "working",
+        "act": "Revisando plano"
+      }
+    },
+    {
+      "id": "agent-9e330299-10f6-4a63-ab7e-0cb17c5e254a",
+      "name": "Design",
+      "room": "tech",
+      "profile": {
+        "slug": "design",
+        "role": "Product Designer",
+        "deskIndex": 0,
+        "items": [
+          "mug",
+          "papers",
+          "plant"
+        ],
+        "via": "tech",
+        "p": {
+          "shirt": "#d0857a",
+          "pants": "#3b3442",
+          "skin": "#f0cfae",
+          "hair": "#b5562e",
+          "style": "long",
+          "collar": "#f2e6dc"
+        }
+      },
+      "status": {
+        "status": "working",
+        "act": "Desenhando telas"
+      }
+    },
+    {
+      "id": "agent-e2936f9f-b8ca-4be5-9da1-46de14e7ab7c",
+      "name": "Dev",
+      "room": "tech",
+      "profile": {
+        "slug": "dev",
+        "role": "Engenheiro de Software",
+        "deskIndex": 1,
+        "items": [
+          "books",
+          "mug"
+        ],
+        "via": "tech",
+        "p": {
+          "shirt": "#5c5f92",
+          "pants": "#2b2f3a",
+          "skin": "#a8754f",
+          "hair": "#1b1b1f",
+          "style": "short",
+          "glasses": true,
+          "longSleeve": true
+        }
+      },
+      "status": {
+        "status": "working",
+        "act": "Escrevendo código"
+      }
+    },
+    {
+      "id": "agent-161d59e1-ae11-4ddc-9a9c-042fd27f458d",
+      "name": "QA",
+      "room": "tech",
+      "profile": {
+        "slug": "qa",
+        "role": "QA e Revisão",
+        "deskIndex": 2,
+        "items": [
+          "papers",
+          "lamp"
+        ],
+        "via": "tech",
+        "p": {
+          "shirt": "#d2a253",
+          "pants": "#4a4036",
+          "skin": "#d9a77f",
+          "hair": "#2a1d16",
+          "style": "bun"
+        }
+      },
+      "status": {
+        "status": "waiting",
+        "act": "Aguardando sua aprovação",
+        "work": "Testando entrega"
+      }
+    },
+    {
+      "id": "agent-4a96e6e9-3552-4cab-8453-5da86cde21e7",
+      "name": "DevOps",
+      "room": "tech",
+      "profile": {
+        "slug": "devops",
+        "role": "Plataforma",
+        "deskIndex": 3,
+        "items": [
+          "mug",
+          "plant"
+        ],
+        "via": "tech",
+        "p": {
+          "shirt": "#6f8f63",
+          "pants": "#2f3a2d",
+          "skin": "#c18a63",
+          "hair": "#6b6f75",
+          "style": "short",
+          "longSleeve": true
+        }
+      },
+      "status": {
+        "status": "idle",
+        "act": "",
+        "work": "Ajustando deploy"
+      }
+    },
+    {
+      "id": "agent-c322431d-881c-4950-b992-8638705ab296",
+      "name": "Financeiro",
+      "room": "areas",
+      "profile": {
+        "slug": "financeiro",
+        "role": "Áreas",
+        "deskIndex": 0,
+        "items": [
+          "papers",
+          "mug",
+          "books"
+        ],
+        "via": "areas",
+        "p": {
+          "shirt": "#3f7fbf",
+          "pants": "#263445",
+          "skin": "#f0cfae",
+          "hair": "#5a3a22",
+          "style": "bun",
+          "collar": "#f2f4f7"
+        }
+      },
+      "status": {
+        "status": "waiting",
+        "act": "Aguardando sua autorização",
+        "work": "Conciliando lançamentos"
+      }
+    },
+    {
+      "id": "agent-ec15a81f-f992-4ec6-831e-017b66c8e32b",
+      "name": "Curador Digital",
+      "room": "cowork",
+      "profile": {
+        "slug": "curador",
+        "role": "Coworking",
+        "deskIndex": 0,
+        "items": [
+          "books",
+          "mug"
+        ],
+        "via": "cowork",
+        "p": {
+          "shirt": "#c25a7c",
+          "pants": "#3a2f38",
+          "skin": "#c99470",
+          "hair": "#1e1a1a",
+          "style": "long",
+          "glasses": true
+        }
+      },
+      "status": {
+        "status": "working",
+        "act": "Organizando notas"
+      }
+    },
+    {
+      "id": "agent-ce52fe8e-de5d-48de-b30c-114d020777bf",
+      "name": "Domus",
+      "room": "cowork",
+      "profile": {
+        "slug": "domus",
+        "role": "Coworking",
+        "deskIndex": 1,
+        "items": [
+          "plant",
+          "papers"
+        ],
+        "via": "cowork",
+        "p": {
+          "shirt": "#d9883a",
+          "pants": "#3d3a33",
+          "skin": "#8d5e3f",
+          "hair": "#151515",
+          "style": "short"
+        }
+      },
+      "status": {
+        "status": "idle",
+        "act": "",
+        "work": "Verificando a casa"
+      }
+    },
+    {
+      "id": "agent-31ab9ca7-28ff-4aad-9737-f67e9c1c8ba8",
+      "name": "WhatsApp Orchestrator",
+      "room": "cowork",
+      "profile": {
+        "slug": "whatsapp",
+        "role": "Coworking",
+        "deskIndex": 2,
+        "items": [
+          "mug",
+          "lamp"
+        ],
+        "via": "cowork",
+        "p": {
+          "shirt": "#2f9e63",
+          "pants": "#26352c",
+          "skin": "#e7c3a0",
+          "hair": "#a0522d",
+          "style": "short"
+        }
+      },
+      "status": {
+        "status": "working",
+        "act": "Respondendo mensagens"
+      }
+    }
+  ]
+}
