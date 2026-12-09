@@ -144,6 +144,19 @@ Cada agente surge direto onde está de fato — na mesa, na Sala do Hélio ou no
 
 <sub>Carregamento real, com a primeira resposta do status segurada por alguns segundos só para a captura. Quando os dados chegam, a tela fica como na [visão geral](#escritório-virtual-openbot).</sub>
 
+### Agentes novos e removidos: você decide no próprio escritório
+
+A lista de agentes do escritório fica num arquivo de cadastro no repositório (`config/agentes-cadastrados.json`), com a sala de cada um. A cada carga da página, o escritório compara esse cadastro com os agentes que existem de fato no OpenBot. Se algo mudou, abre no centro da tela o diálogo **“Cadastro de agentes”**, com todas as diferenças juntas:
+
+- **Novos no OpenBot:** agente que existe no OpenBot mas ainda não tem sala. Você escolhe a sala entre **Tech Team, Sala do Bot, Áreas e Coworking**. Cada opção mostra a ocupação, por exemplo “Áreas (1/6)”. Sala cheia continua visível, mas marcada como **“lotado”** e sem poder ser escolhida. O diálogo nunca cria nem remove mesas.
+- **Não estão mais no OpenBot:** agente cadastrado que sumiu do OpenBot. Você escolhe **“Manter”** ou **“Remover do cadastro”**.
+
+Dá para responder só uma parte e salvar; o que ficar sem resposta continua pendente. **“Decidir depois”** (ou `Esc`) fecha sem gravar nada e deixa no painel do escritório a pílula laranja **“N pendências”**, que reabre o diálogo. No próximo reload, ele abre sozinho de novo. Ao salvar, um aviso confirma a mudança, por exemplo “X entrou em Áreas”, e a câmera vai até a sala do agente novo.
+
+![Diálogo “Cadastro de agentes” sobre a cena escurecida: o agente novo X, com o final do id, e a pergunta “Em qual sala ele trabalha?”. Tech Team (5/5) e Sala do Bot (1/1) aparecem esmaecidas como lotado; Áreas (1/6) e Coworking (3/10) estão disponíveis. Abaixo, “0 de 1 respondida” e os botões Decidir depois e Salvar 0 respostas](docs/readme/cadastro-agentes.jpg)
+
+<sub>Desktop, com dados reais: o agente X já existe no OpenBot e ainda não tem sala. Captura feita sem salvar nenhuma escolha.</sub>
+
 ### Desktop, tablet e telefone
 
 O escritório funciona no **computador**, no **tablet** e no **telefone**. A interface se adapta à tela: no desktop e no tablet, o painel de salas fica ao lado da planta; no telefone, os painéis se recolhem para deixar a cena livre e podem ser abertos quando necessário. Mouse, toque e teclado funcionam — arrastar move a planta, a pinça dá zoom e os botões ⟲ ⟳ giram 90°. A suíte de testes confere a cena em perfis de desktop e de celular.
