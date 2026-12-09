@@ -1458,6 +1458,166 @@ if (Q.get('demo') === '1') {
     rebalance(poolOfRoom(from.room));
     syncDesks();
   }
+  // Issue #62: cadastro dinâmico de agentes. `data.registryDiff` (server/status-
+  // server.mjs) traz agentes reais ainda sem sala cadastrada (`unregistered`) e
+  // agentes cadastrados que não existem mais no OpenBot (`missing`). A pergunta
+  // é um diálogo do próprio app (decisão de Hélio de 09/12, spec de Design em
+  // /var/lib/openbot/OpenBot/Shared/escritorio-issue-62/design-modal-cadastro.md),
+  // não uma pergunta de chat. Só a 1ª carga/reload com dados reais abre o
+  // diálogo sozinho; respostas adiadas voltam como pílula no cabeçalho.
+  let registryDiff = { unregistered: [], missing: [] };
+  let registryChecked = false;
+  let registrySaving = false;
+  const registryDecisions = new Map(); // agentId -> sala (novo) | 'keep'/'remove' (removido)
+  const scrim = el('registry-scrim'), dlg = el('p-registry'), regBody = el('registry-body');
+  const regCount = el('registry-count'), regError = el('registry-error');
+  const regLater = el('registry-later'), regSave = el('registry-save'), regClose = el('registry-close');
+  const regPill = el('registry-pending');
+  const registryTotalCount = () => registryDiff.unregistered.length + registryDiff.missing.length;
+  const registryAnsweredCount = () => {
+    let n = 0;
+    registryDiff.unregistered.forEach((a) => { if (registryDecisions.has(a.id)) n++; });
+    registryDiff.missing.forEach((a) => { if (registryDecisions.has(a.id)) n++; });
+    return n;
+  };
+  function roomFreeInfo(id) {
+    const total = desks.filter((D) => D.room === id).length;
+    const free = desks.filter((D) => D.room === id && !AGENTS.some((a) => a.desk === D)).length;
+    return { total, free };
+  }
+  // Issue #62 (decisão de Hélio, 09/12, comentário na issue): o seletor de
+  // sala só oferece as 4 salas com mesa de trabalho (Sala do Hélio e Lounge
+  // são lugares de espera/descanso, não opção de cadastro). A ocupação vem só
+  // da leitura de `desks`/`AGENTS` já existentes — o modal nunca cria ou
+  // remove mesa, isso é manual, fora da UI.
+  const WORK_ROOMS = ['tech', 'bot', 'areas', 'cowork'];
+  function escapeHtml(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+  function sortByName(list) { return [...list].sort((x, y) => x.name.localeCompare(y.name, 'pt-BR')); }
+  function renderRegistryBody() {
+    regBody.innerHTML = '';
+    if (registryDiff.unregistered.length) {
+      const sec = document.createElement('section'); sec.className = 'reg-group';
+      sec.innerHTML = `<h3>Novos no OpenBot (${registryDiff.unregistered.length})</h3>`;
+      sortByName(registryDiff.unregistered).forEach((a) => {
+        const fs = document.createElement('fieldset'); fs.className = 'reg-row'; fs.dataset.agentId = a.id;
+        const short = a.id.length > 8 ? `…${a.id.slice(-8)}` : a.id;
+        const chips = WORK_ROOMS.map((id) => {
+          const r = ROOMS[id];
+          const { total, free } = roomFreeInfo(id);
+          const occupied = total - free;
+          const full = free <= 0;
+          const label = full ? 'lotado' : `${free} ${free === 1 ? 'livre' : 'livres'}`;
+          const checked = registryDecisions.get(a.id) === id;
+          return `<label class="chip room-chip${full ? ' is-disabled' : ''}" style="--c:${r.c}"><input type="radio" name="room-${a.id}" value="${id}"${checked ? ' checked' : ''}${full ? ' disabled' : ''}><i></i><span>${escapeHtml(r.name)} (${occupied}/${total})</span><small>${label}</small></label>`;
+        }).join('');
+        fs.innerHTML = `<legend><b>${escapeHtml(a.name)}</b> <small>${short}</small></legend><p class="reg-q">Em qual sala ele trabalha?</p><div class="reg-chips">${chips}</div>`;
+        fs.querySelectorAll('input[type=radio]').forEach((inp) => inp.addEventListener('change', () => { registryDecisions.set(a.id, inp.value); updateRegistryFooter(); }));
+        sec.append(fs);
+      });
+      regBody.append(sec);
+    }
+    if (registryDiff.missing.length) {
+      const sec = document.createElement('section'); sec.className = 'reg-group';
+      sec.innerHTML = `<h3>Não estão mais no OpenBot (${registryDiff.missing.length})</h3>`;
+      sortByName(registryDiff.missing).forEach((a) => {
+        const fs = document.createElement('fieldset'); fs.className = 'reg-row'; fs.dataset.agentId = a.id;
+        const roomName = ROOMS[a.room] ? ROOMS[a.room].name : a.room;
+        const dec = registryDecisions.get(a.id);
+        fs.innerHTML = `<legend><b>${escapeHtml(a.name)}</b> · <small>${escapeHtml(roomName)}</small></legend><p class="reg-q">Não aparece mais no OpenBot. Remover do cadastro?</p><div class="reg-toggle"><label class="chip"><input type="radio" name="rm-${a.id}" value="keep"${dec === 'keep' ? ' checked' : ''}>Manter</label><label class="chip"><input type="radio" name="rm-${a.id}" value="remove"${dec === 'remove' ? ' checked' : ''}>Remover do cadastro</label></div>`;
+        fs.querySelectorAll('input[type=radio]').forEach((inp) => inp.addEventListener('change', () => { registryDecisions.set(a.id, inp.value); updateRegistryFooter(); }));
+        sec.append(fs);
+      });
+      regBody.append(sec);
+    }
+    updateRegistryFooter();
+  }
+  function updateRegistryFooter() {
+    const total = registryTotalCount(), answered = registryAnsweredCount();
+    regCount.textContent = `${answered} de ${total} respondida${total === 1 ? '' : 's'}`;
+    regSave.disabled = answered === 0 || registrySaving;
+    regSave.textContent = registrySaving ? 'Salvando…' : `Salvar ${answered} resposta${answered === 1 ? '' : 's'}`;
+  }
+  function updateRegistryPill() {
+    const total = registryTotalCount();
+    regPill.hidden = total === 0;
+    if (total > 0) regPill.textContent = `${total} pendência${total === 1 ? '' : 's'}`;
+  }
+  function registryTrapKeydown(e) {
+    if (e.key === 'Escape') { e.preventDefault(); regLater.click(); return; }
+    if (e.key !== 'Tab') return;
+    const focusables = [...dlg.querySelectorAll('button, input:not([disabled])')].filter((n) => n.offsetParent !== null);
+    if (!focusables.length) return;
+    const first = focusables[0], last = focusables[focusables.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  }
+  function openRegistryModal() {
+    renderRegistryBody();
+    if (!dlg.hidden) return;
+    scrim.hidden = false; dlg.hidden = false;
+    [...document.body.children].forEach((c) => { if (c !== scrim && c !== dlg) c.setAttribute('inert', ''); });
+    document.addEventListener('keydown', registryTrapKeydown, true);
+    const firstUnanswered = [...dlg.querySelectorAll('fieldset.reg-row')].find((fs) => !fs.querySelector('input:checked'));
+    const target = (firstUnanswered && firstUnanswered.querySelector('input,button')) || regClose;
+    requestAnimationFrame(() => target.focus());
+  }
+  function closeRegistryModal() {
+    if (dlg.hidden) return;
+    scrim.hidden = true; dlg.hidden = true;
+    document.removeEventListener('keydown', registryTrapKeydown, true);
+    [...document.body.children].forEach((c) => c.removeAttribute('inert'));
+    (regPill.hidden ? el('p-office') : regPill).focus();
+  }
+  regLater.onclick = () => { closeRegistryModal(); updateRegistryPill(); };
+  regClose.onclick = () => regLater.click();
+  async function saveRegistryDecisions() {
+    if (registrySaving) return;
+    const entries = [...registryDecisions.entries()];
+    if (!entries.length) return;
+    registrySaving = true; updateRegistryFooter();
+    const results = [];
+    for (const [id, value] of entries) {
+      const newAgent = registryDiff.unregistered.find((a) => a.id === id);
+      try {
+        if (newAgent) {
+          const r = await fetch(new URL('api/registry/assign', document.baseURI), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ agentId: id, name: newAgent.name, room: value }) });
+          if (!r.ok) throw new Error();
+          results.push({ id, ok: true, kind: 'assign', room: value, name: newAgent.name });
+        } else if (value === 'remove') {
+          const missingAgent = registryDiff.missing.find((a) => a.id === id);
+          const r = await fetch(new URL('api/registry/remove', document.baseURI), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ agentId: id }) });
+          if (!r.ok) throw new Error();
+          results.push({ id, ok: true, kind: 'remove', name: missingAgent.name });
+        } else {
+          results.push({ id, ok: true, kind: 'keep' }); // "Manter": nada a gravar, volta no próximo reload enquanto continuar ausente.
+        }
+      } catch { results.push({ id, ok: false }); }
+    }
+    registrySaving = false;
+    const ok = results.filter((r) => r.ok), failed = results.filter((r) => !r.ok);
+    ok.forEach((r) => {
+      registryDecisions.delete(r.id);
+      registryDiff.unregistered = registryDiff.unregistered.filter((a) => a.id !== r.id);
+      registryDiff.missing = registryDiff.missing.filter((a) => a.id !== r.id);
+    });
+    regError.hidden = !failed.length;
+    if (!failed.length && registryTotalCount() === 0) closeRegistryModal(); else renderRegistryBody();
+    updateRegistryPill();
+    if (ok.length === 1 && ok[0].kind !== 'keep') {
+      const r = ok[0];
+      toast(r.kind === 'assign' ? `${r.name} entrou em ${ROOMS[r.room].name}` : `${r.name} saiu do cadastro`);
+      if (r.kind === 'assign') focusRoom(r.room, 650);
+    } else if (ok.length > 1) {
+      toast(`Cadastro atualizado: ${ok.length} alterações`);
+    }
+  }
+  regSave.onclick = saveRegistryDecisions;
+  regPill.onclick = () => openRegistryModal();
+  function initRegistry(diff) {
+    registryDiff = diff || { unregistered: [], missing: [] };
+    updateRegistryPill();
+    if (registryTotalCount() > 0) openRegistryModal();
+  }
   function applyRealStatus(list) {
     const isFirstLoad = !firstRealApplied;
     // Um agente com problema não pode travar a atualização dos demais (issue #38).
@@ -1490,7 +1650,10 @@ if (Q.get('demo') === '1') {
       const res = await fetch(new URL('api/status', document.baseURI), { cache: 'no-store' });
       if (res.ok) {
         const data = await res.json();
-        if (Array.isArray(data.agents) && data.agents.length) applyRealStatus(data.agents);
+        if (Array.isArray(data.agents) && data.agents.length) {
+          applyRealStatus(data.agents);
+          if (!registryChecked) { registryChecked = true; initRegistry(data.registryDiff); }
+        }
       }
     } catch { /* bridge/status server fora do ar: mantém a última posição conhecida */ }
     // Revela os agentes depois da 1ª tentativa, com sucesso ou não — senão o

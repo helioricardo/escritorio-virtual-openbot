@@ -351,7 +351,7 @@ test.describe('readAgentPhases (leitura direta do openbot.db)', () => {
     const dbPath = join(dir, 'fixture.db');
     buildFixtureDb(dbPath, [{ name: 'Dev', activeTurnId: 'turn-1' }]);
     const agents = readAgentPhases(dbPath, NOW);
-    expect(agents).toEqual([{ name: 'Dev', phase: 'working', avatarHue: null, avatarColor: null, activityText: null, activityAt: null }]);
+    expect(agents).toEqual([{ id: 'agent-0', name: 'Dev', phase: 'working', avatarHue: null, avatarColor: null, activityText: null, activityAt: null }]);
     expect(computeStatuses(agents, ['Dev', 'Fantasma'])).toEqual([
       { name: 'Dev', status: 'working', avatarHue: null, avatarColor: null, activityText: null, activityAt: null },
       { name: 'Fantasma', status: 'unknown', avatarHue: null, avatarColor: null, activityText: null, activityAt: null },
@@ -363,14 +363,14 @@ test.describe('readAgentPhases (leitura direta do openbot.db)', () => {
     const dbPath = join(dir, 'fixture.db');
     buildFixtureDb(dbPath, [{ name: 'Dev', activeTurnId: 'turn-1', avatarHue: 0, avatarColor: '#a8324e' }]);
     const [agent] = readAgentPhases(dbPath, NOW);
-    expect(agent).toEqual({ name: 'Dev', phase: 'working', avatarHue: 0, avatarColor: '#a8324e', activityText: null, activityAt: null });
+    expect(agent).toEqual({ id: 'agent-0', name: 'Dev', phase: 'working', avatarHue: 0, avatarColor: '#a8324e', activityText: null, activityAt: null });
   });
 
   test('readAgentPhases devolve avatarHue e avatarColor null quando o agente não os tem', () => {
     const dbPath = join(dir, 'fixture.db');
     buildFixtureDb(dbPath, [{ name: 'Dev', activeTurnId: 'turn-1' }]);
     const [agent] = readAgentPhases(dbPath, NOW);
-    expect(agent).toEqual({ name: 'Dev', phase: 'working', avatarHue: null, avatarColor: null, activityText: null, activityAt: null });
+    expect(agent).toEqual({ id: 'agent-0', name: 'Dev', phase: 'working', avatarHue: null, avatarColor: null, activityText: null, activityAt: null });
   });
 
   // Issue #22: frase real de atividade (activityText) e timestamp de frescor (activityAt).

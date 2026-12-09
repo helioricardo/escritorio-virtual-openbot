@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createRelayServer } from '../relay.mjs';
 
 // Sobe uma API fake de automação do OpenBot (mesmo contrato real: POST
@@ -216,5 +219,77 @@ test('rota desconhecida dá 404', async () => {
   await withFixture(() => {}, {}, async ({ relay }) => {
     const res = await fetch(`${baseUrl(relay)}/nao-existe`, { headers: { 'x-relay-secret': 'segredo-de-teste' } });
     assert.equal(res.status, 404);
+  });
+});
+
+// Issue #62: allowedAgentIds pode vir de config.agentsFile (o mesmo cadastro
+// versionado que o status-server.mjs escreve), relido a cada chamada — sem
+// precisar reiniciar o relay quando Hélio cadastra um agente novo.
+function withAgentsFile(initialEntries, fn) {
+  const dir = mkdtempSync(join(tmpdir(), 'relay-agents-file-'));
+  const agentsFile = join(dir, 'agentes-cadastrados.json');
+  writeFileSync(agentsFile, JSON.stringify(initialEntries));
+  return (async () => {
+    try {
+      await fn({ agentsFile, writeEntries: (entries) => writeFileSync(agentsFile, JSON.stringify(entries)) });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  })();
+}
+
+test('com agentsFile, agente cadastrado no arquivo é permitido mesmo sem allowedAgentIds', async () => {
+  await withAgentsFile([{ id: 'agent-no-arquivo', name: 'Dev', room: 'tech' }], async ({ agentsFile }) => {
+    await withFixture(
+      (req, res) => { res.writeHead(202); res.end('{"deliveries":[{"id":"d1","status":"queued"}]}'); },
+      { agentsFile, allowedAgentIds: new Set() },
+      async ({ relay }) => {
+        const res = await fetch(`${baseUrl(relay)}/relay/messages`, {
+          method: 'POST',
+          headers: { 'x-relay-secret': 'segredo-de-teste', 'content-type': 'application/json' },
+          body: JSON.stringify({ agentId: 'agent-no-arquivo', text: 'oi' }),
+        });
+        assert.equal(res.status, 202);
+      },
+    );
+  });
+});
+
+test('com agentsFile, um agente fora dele é recusado mesmo que já tenha sido permitido antes', async () => {
+  await withAgentsFile([{ id: 'agent-no-arquivo', name: 'Dev', room: 'tech' }], async ({ agentsFile }) => {
+    await withFixture(() => {}, { agentsFile, allowedAgentIds: new Set() }, async ({ relay }) => {
+      const res = await fetch(`${baseUrl(relay)}/relay/messages`, {
+        method: 'POST',
+        headers: { 'x-relay-secret': 'segredo-de-teste', 'content-type': 'application/json' },
+        body: JSON.stringify({ agentId: 'agent-fora-do-arquivo', text: 'oi' }),
+      });
+      assert.equal(res.status, 403);
+    });
+  });
+});
+
+test('com agentsFile, um agente cadastrado depois do relay já no ar passa a ser permitido sem reinício', async () => {
+  await withAgentsFile([], async ({ agentsFile, writeEntries }) => {
+    await withFixture(
+      (req, res) => { res.writeHead(202); res.end('{"deliveries":[{"id":"d1","status":"queued"}]}'); },
+      { agentsFile, allowedAgentIds: new Set() },
+      async ({ relay }) => {
+        const before = await fetch(`${baseUrl(relay)}/relay/messages`, {
+          method: 'POST',
+          headers: { 'x-relay-secret': 'segredo-de-teste', 'content-type': 'application/json' },
+          body: JSON.stringify({ agentId: 'agent-novo', text: 'oi' }),
+        });
+        assert.equal(before.status, 403);
+
+        writeEntries([{ id: 'agent-novo', name: 'X', room: 'tech' }]);
+
+        const after = await fetch(`${baseUrl(relay)}/relay/messages`, {
+          method: 'POST',
+          headers: { 'x-relay-secret': 'segredo-de-teste', 'content-type': 'application/json' },
+          body: JSON.stringify({ agentId: 'agent-novo', text: 'oi' }),
+        });
+        assert.equal(after.status, 202);
+      },
+    );
   });
 });

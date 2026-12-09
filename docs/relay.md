@@ -11,7 +11,7 @@ Expõe só duas ações, pela rede local, para o `status-server.mjs` (ou qualque
 | `POST /relay/messages` com `{"agentId": "...", "text": "..."}` | Envia uma mensagem real a um agente permitido. Responde `202` com `{"deliveryId": "...", "status": "queued"}`. |
 | `GET /relay/deliveries/:agentId/:deliveryId` | Consulta o status de uma entrega. Responde `200` com `{"deliveryId", "status", "answer", "error"}`. |
 
-Toda chamada exige o header `X-Relay-Secret` com o segredo do relay (não é o token do OpenBot). `agentId` fora da lista permitida (`RELAY_ALLOWED_AGENT_IDS`) é recusado com `403`, sem chegar a chamar o OpenBot.
+Toda chamada exige o header `X-Relay-Secret` com o segredo do relay (não é o token do OpenBot). `agentId` fora da lista permitida é recusado com `403`, sem chegar a chamar o OpenBot. Desde a issue #62 (ver [ADR 0005](adr/0005-cadastro-dinamico-de-agentes.md)), essa lista pode vir do mesmo cadastro versionado (`RELAY_AGENTS_FILE`, relido a cada chamada, sem precisar reiniciar o relay) usado pelo `status-server.mjs`, em vez da variável estática `RELAY_ALLOWED_AGENT_IDS` (que continua funcionando como alternativa, exigindo reinício para mudar).
 
 ## Cenário (a): Escritório Virtual numa máquina diferente do OpenBot
 
@@ -28,7 +28,7 @@ Esse é o caso do `escritorio-dev`/produção publicados no Coolify: eles rodam 
      - `RELAY_PORT=8090` (ou outra porta livre).
      - `RELAY_SHARED_SECRET_FILE=/caminho/para/um/arquivo/com/permissão/600`, com um segredo gerado por você (veja o comando sugerido no `.env.example`). Nunca comite esse arquivo.
      - `RELAY_OPENBOT_AUTOMATION_DIR` só precisa ser definido se os arquivos `{url,token}` não estiverem em `~/.config/OpenBot/automation` (padrão).
-     - `RELAY_ALLOWED_AGENT_IDS=agent-xxxx,agent-yyyy` — os ids dos agentes que este relay pode acionar (veja esses ids na própria API de automação ou com o Tech/DevOps).
+     - `RELAY_AGENTS_FILE=/caminho/para/config/agentes-cadastrados.json` — aponte para o mesmo cadastro versionado usado pelo `status-server.mjs` (preferido: habilitar um agente novo na UI do escritório já libera o relay, sem reiniciar). Alternativa estática, se preferir não usar o arquivo: `RELAY_ALLOWED_AGENT_IDS=agent-xxxx,agent-yyyy` (exige reiniciar o relay para mudar).
    - Garanta que a porta escolhida esteja liberada no firewall do host para a máquina/rede que vai consumir o relay.
    - Para rodar manualmente (fora de um serviço systemd já configurado pelo DevOps):
      ```sh

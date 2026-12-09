@@ -5,7 +5,10 @@ import { OFFICE_NAMES } from '../../server/status-server.mjs';
 // their team desk (the neutral baseline used across the test suite).
 // extra: por nome do agente, campos crus adicionais do /api/status além de
 // status — avatarHue/avatarColor (#41) e activityText/activityAt (#22).
-export function statusPayload(overrides = {}, extra = {}) {
+// registryDiff (issue #62): simula a saída de diffAgentRegistry (shared/agent-
+// registry.mjs) para exercitar o diálogo de cadastro sem depender do arquivo
+// real nem do openbot.db.
+export function statusPayload(overrides = {}, extra = {}, registryDiff = { unregistered: [], missing: [] }) {
   return {
     type: 'agent.status',
     at: new Date().toISOString(),
@@ -17,11 +20,12 @@ export function statusPayload(overrides = {}, extra = {}) {
       activityText: extra[name]?.activityText ?? null,
       activityAt: extra[name]?.activityAt ?? null,
     })),
+    registryDiff,
   };
 }
 
-export async function mockStatus(page, overrides = {}, extra = {}) {
-  await page.route('**/api/status', (route) => route.fulfill({ json: statusPayload(overrides, extra) }));
+export async function mockStatus(page, overrides = {}, extra = {}, registryDiff) {
+  await page.route('**/api/status', (route) => route.fulfill({ json: statusPayload(overrides, extra, registryDiff) }));
 }
 
 // Like mockStatus, but returns a setter so a test can change what the next

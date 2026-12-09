@@ -1,11 +1,23 @@
 import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
+import { pathToFileURL, fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
 import Database from 'better-sqlite3';
+import { readAgentRegistry, writeAgentRegistry, diffAgentRegistry, ROOMS } from '../shared/agent-registry.mjs';
 
-// Names as they appear in the office scene (src/main.js `agents`), matched
-// against each agent's derived `name` from `projection_agents.agent_json`.
-export const OFFICE_NAMES = ['Bot', 'Tech', 'Design', 'Dev', 'QA', 'DevOps', 'Financeiro', 'WhatsApp Orchestrator', 'Domus', 'Curador Digital'];
+const __dirname = dirname(fileURLToPath(import.meta.url));
+// Issue #62: cadastro versionado agente↔sala (config/agentes-cadastrados.json),
+// no lugar da antiga lista fixa de nomes — lido de novo a cada refresh(), nunca
+// em cache, para uma sala atribuída por Hélio valer sem reiniciar o processo.
+export const DEFAULT_REGISTRY_PATH = join(__dirname, '..', 'config', 'agentes-cadastrados.json');
+
+// Nomes como aparecem na cena do escritório (src/main.js `AGENTS`), casados
+// contra o `name` derivado de `projection_agents.agent_json`. Mantido como
+// snapshot (lido uma vez, na carga do módulo) para quem só precisa da lista
+// — ex. os testes que montam fixtures — e como valor padrão de
+// computeStatuses(); createStatusServer() sempre deriva a lista de novo do
+// arquivo a cada refresh(), nunca deste snapshot.
+export const OFFICE_NAMES = readAgentRegistry(DEFAULT_REGISTRY_PATH).map((entry) => entry.name);
 
 // Six-phase enum (blocked > restarting > working > ready > idle > stopped,
 // mutually exclusive, evaluated top to bottom) collapsed into the three
@@ -232,7 +244,7 @@ export function readAgentPhases(dbPath, nowMs = Date.now(), windows = PHASE_WIND
         nowMs,
         windows,
       );
-      return { name, phase, avatarHue, avatarColor, activityText, activityAt };
+      return { id: aid, name, phase, avatarHue, avatarColor, activityText, activityAt };
     });
   } finally {
     db.close();
@@ -328,13 +340,25 @@ export function readAgentMessages(dbPath, agentName, limit = 40) {
   }
 }
 
-function refresh(dbPath) {
+// Issue #62: a cada refresh (poll de 5s, portanto também a cada carregamento
+// da página), o cadastro é relido do disco e comparado aos agentes reais.
+// `registryDiff` viaja no payload de /status para a UI perguntar a Hélio
+// sobre agentes sem cadastro (`unregistered`) ou cadastrados que não existem
+// mais no OpenBot (`missing`).
+function refresh(dbPath, registryPath) {
   try {
     if (!dbPath) throw new Error('OPENBOT_DB_PATH não definido');
+    const registryEntries = readAgentRegistry(registryPath);
     const agents = readAgentPhases(dbPath);
-    return { type: 'agent.status', at: new Date().toISOString(), agents: computeStatuses(agents) };
+    const officeNames = registryEntries.map((entry) => entry.name);
+    return {
+      type: 'agent.status',
+      at: new Date().toISOString(),
+      agents: computeStatuses(agents, officeNames),
+      registryDiff: diffAgentRegistry(registryEntries, agents),
+    };
   } catch (err) {
-    return { type: 'agent.status', at: new Date().toISOString(), agents: [], error: String(err?.message || err) };
+    return { type: 'agent.status', at: new Date().toISOString(), agents: [], registryDiff: { unregistered: [], missing: [] }, error: String(err?.message || err) };
   }
 }
 
@@ -372,6 +396,7 @@ function loadRelaySecret(options) {
 
 export function createStatusServer(options = {}) {
   const dbPath = options.dbPath ?? process.env.OPENBOT_DB_PATH ?? '';
+  const registryPath = options.registryPath ?? process.env.AGENT_REGISTRY_PATH ?? DEFAULT_REGISTRY_PATH;
   const pollMs = Number(options.pollMs ?? process.env.STATUS_POLL_MS ?? 5000);
   const relayUrl = (options.relayUrl ?? process.env.RELAY_URL ?? '').trim();
   const relaySecret = loadRelaySecret({
@@ -379,9 +404,9 @@ export function createStatusServer(options = {}) {
     relaySecretFile: options.relaySecretFile ?? process.env.RELAY_SHARED_SECRET_FILE,
   });
 
-  let cache = { type: 'agent.status', at: new Date().toISOString(), agents: [] };
+  let cache = { type: 'agent.status', at: new Date().toISOString(), agents: [], registryDiff: { unregistered: [], missing: [] } };
   const poll = () => {
-    cache = refresh(dbPath);
+    cache = refresh(dbPath, registryPath);
   };
   poll();
   const timer = setInterval(poll, pollMs);
@@ -434,6 +459,59 @@ export function createStatusServer(options = {}) {
     }
 
     if (req.method === 'GET' && url.pathname === '/status') {
+      sendJson(res, 200, cache);
+      return;
+    }
+
+    // Issue #62: resposta de Hélio ao modal de agente sem cadastro — grava a
+    // sala escolhida no arquivo versionado (id entra no cadastro e, por
+    // compartilhar o mesmo arquivo, fica permitido no relay também, sem
+    // reinício manual de nenhum dos dois processos).
+    if (req.method === 'POST' && url.pathname === '/registry/assign') {
+      let body;
+      try {
+        body = await readJsonBody(req);
+      } catch (err) {
+        sendJson(res, err.statusCode || 400, { error: err.message });
+        return;
+      }
+      const agentId = typeof body?.agentId === 'string' ? body.agentId.trim() : '';
+      const name = typeof body?.name === 'string' ? body.name.trim() : '';
+      const room = typeof body?.room === 'string' ? body.room.trim() : '';
+      if (!agentId || !name) {
+        sendJson(res, 400, { error: 'agentId e name são obrigatórios.' });
+        return;
+      }
+      if (!ROOMS.includes(room)) {
+        sendJson(res, 400, { error: `room precisa ser uma das salas: ${ROOMS.join(', ')}.` });
+        return;
+      }
+      const entries = readAgentRegistry(registryPath).filter((entry) => entry.id !== agentId);
+      entries.push({ id: agentId, name, room });
+      writeAgentRegistry(registryPath, entries);
+      poll();
+      sendJson(res, 200, cache);
+      return;
+    }
+
+    // Issue #62: resposta de Hélio ao modal de agente removido — confirma e
+    // tira o agente do cadastro (desabilitando-o no relay pelo mesmo efeito).
+    if (req.method === 'POST' && url.pathname === '/registry/remove') {
+      let body;
+      try {
+        body = await readJsonBody(req);
+      } catch (err) {
+        sendJson(res, err.statusCode || 400, { error: err.message });
+        return;
+      }
+      const agentId = typeof body?.agentId === 'string' ? body.agentId.trim() : '';
+      if (!agentId) {
+        sendJson(res, 400, { error: 'agentId é obrigatório.' });
+        return;
+      }
+      const entries = readAgentRegistry(registryPath).filter((entry) => entry.id !== agentId);
+      writeAgentRegistry(registryPath, entries);
+      poll();
       sendJson(res, 200, cache);
       return;
     }

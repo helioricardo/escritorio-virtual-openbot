@@ -5,6 +5,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
+import { readFileSync } from 'node:fs';
 import { createStatusServer, readAgentMessages } from './status-server.mjs';
 
 function buildChatFixtureDb(dbPath) {
@@ -365,4 +366,86 @@ test('lê segredo de arquivo quando configurado por relaySecretFile', async () =
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// Issue #62: cadastro dinâmico agente↔sala. O fixture (buildChatFixtureDb)
+// tem agent-dev-1 ("Dev") e agent-wpp-1 ("WhatsApp Orchestrator") — o
+// registro inicial abaixo só cadastra o primeiro, deixando o segundo como
+// "agente novo" e um terceiro id fictício como "cadastrado mas removido".
+async function withRegistry(initialEntries, fn) {
+  const dir = mkdtempSync(join(tmpdir(), 'status-registry-'));
+  const registryPath = join(dir, 'agentes-cadastrados.json');
+  writeFileSync(registryPath, JSON.stringify(initialEntries));
+  try {
+    await withServer(null, (ctx) => fn({ ...ctx, registryPath }), { registryPath });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test('GET /status relata agente novo (sem cadastro) e agente removido (cadastrado, ausente do banco)', async () => {
+  await withRegistry(
+    [
+      { id: 'agent-dev-1', name: 'Dev', room: 'tech' },
+      { id: 'agent-fantasma', name: 'Fantasma', room: 'tech' },
+    ],
+    async ({ url }) => {
+      const res = await fetch(`${url}/status`);
+      const body = await res.json();
+      assert.deepEqual(body.registryDiff.unregistered, [{ id: 'agent-wpp-1', name: 'WhatsApp Orchestrator' }]);
+      assert.deepEqual(body.registryDiff.missing, [{ id: 'agent-fantasma', name: 'Fantasma', room: 'tech' }]);
+    },
+  );
+});
+
+test('POST /registry/assign cadastra o agente novo na sala escolhida e some do diff', async () => {
+  await withRegistry([{ id: 'agent-dev-1', name: 'Dev', room: 'tech' }], async ({ url, registryPath }) => {
+    const res = await fetch(`${url}/registry/assign`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ agentId: 'agent-wpp-1', name: 'WhatsApp Orchestrator', room: 'cowork' }),
+    });
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.deepEqual(body.registryDiff.unregistered, []);
+
+    const onDisk = JSON.parse(readFileSync(registryPath, 'utf8'));
+    assert.deepEqual(onDisk, [
+      { id: 'agent-dev-1', name: 'Dev', room: 'tech' },
+      { id: 'agent-wpp-1', name: 'WhatsApp Orchestrator', room: 'cowork' },
+    ]);
+  });
+});
+
+test('POST /registry/assign rejeita sala fora das 6 salas da cena', async () => {
+  await withRegistry([], async ({ url }) => {
+    const res = await fetch(`${url}/registry/assign`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ agentId: 'agent-wpp-1', name: 'WhatsApp Orchestrator', room: 'garagem' }),
+    });
+    assert.equal(res.status, 400);
+  });
+});
+
+test('POST /registry/remove confirma a remoção de um agente que não existe mais no OpenBot', async () => {
+  await withRegistry(
+    [
+      { id: 'agent-dev-1', name: 'Dev', room: 'tech' },
+      { id: 'agent-fantasma', name: 'Fantasma', room: 'tech' },
+    ],
+    async ({ url, registryPath }) => {
+      const res = await fetch(`${url}/registry/remove`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ agentId: 'agent-fantasma' }),
+      });
+      assert.equal(res.status, 200);
+      const body = await res.json();
+      assert.deepEqual(body.registryDiff.missing, []);
+
+      const onDisk = JSON.parse(readFileSync(registryPath, 'utf8'));
+      assert.deepEqual(onDisk, [{ id: 'agent-dev-1', name: 'Dev', room: 'tech' }]);
+    },
+  );
 });
