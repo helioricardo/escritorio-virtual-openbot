@@ -1,5 +1,7 @@
 # Escritório virtual OpenBot
 
+> ⚠️ **Este é um projeto pessoal.** Fique à vontade para copiar, usar e evoluir — inclusive para fins comerciais —, mas não espere suporte. O projeto foi feito sob medida para o [OpenBot.run](https://openbot.run) e **não há intenção de ampliar a compatibilidade** com outras plataformas. Licenciado sob [MIT](LICENSE).
+
 **Um escritório em 3D que mostra, ao vivo, o que cada agente do OpenBot está fazendo.**
 
 Quem trabalha com vários agentes no OpenBot precisa saber, num relance, quem está trabalhando, quem está parado e — principalmente — quem está esperando uma resposta sua. O escritório virtual transforma esse estado em um lugar: cada agente tem sua mesa, vai para a **Sala do Hélio** quando precisa de você e descansa no **Lounge** quando está sem tarefa. A cena lê o banco do OpenBot em modo somente leitura e se atualiza a cada cinco segundos.
@@ -215,3 +217,7 @@ O histórico da conversa também é lido do `openbot.db`. O envio de mensagens u
 - [docs/adr/](docs/adr/): decisões de arquitetura (derivação de fase, janela de status, leitura do banco).
 - [docs/design/escritorio-completo-voxel/DESIGN.md](docs/design/escritorio-completo-voxel/DESIGN.md): referência visual.
 - [docs/manutencao-readme.md](docs/manutencao-readme.md): como manter a seção de funcionalidades deste README.
+
+## Licença
+
+Este projeto está sob a licença [MIT](LICENSE) — uso livre, inclusive comercial, sem garantia e sem suporte.
