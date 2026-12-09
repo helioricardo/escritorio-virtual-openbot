@@ -4,6 +4,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import quadroSavanaUrl from './assets/quadro-savana.png';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
+import { generatePalette } from '../shared/agent-palette.mjs';
 // Cena voxel do escritório completo (issue #16), portada da prévia aprovada (r3).
 // Pessoas, status e atividades aqui ainda são DADOS DE EXEMPLO: a leitura real
 // do ovo-bridge entra na issue #17, substituindo só a origem dos dados, não a cena.
@@ -1105,6 +1106,65 @@ document.querySelectorAll('[data-filter]').forEach((b) => (b.onclick = () => {
   renderUI();
 }));
 
+// ---------- issue #62 (3ª rodada): agente cadastrado -> agente de verdade na cena ----------
+// A paleta (pele/cabelo/estilo/óculos/colarinho/manga) já vem PRONTA e GRAVADA
+// em entry.p (sorteada uma única vez pelo servidor, na criação do cadastro —
+// ver shared/agent-palette.mjs e /registry/assign em server/status-server.mjs)
+// — nunca recalculada aqui, para não mudar a cada reload nem se a lista
+// curada do Design mudar depois (decisão de Hélio). generatePalette() só
+// entra como rede de segurança para um cadastro antigo, sem p gravado ainda.
+// A camisa fica fora disso: nunca é gravada no cadastro (spec de Design),
+// é sempre um fallback transitório (mesma paleta curada HUE_SHIRT da #41),
+// substituído pela cor real do OpenBot assim que applyAvatarColor() rodar.
+function shirtFallback(seedKey) {
+  const hues = Object.values(HUE_SHIRT);
+  let h = 0; for (let i = 0; i < seedKey.length; i++) h = (h * 31 + seedKey.charCodeAt(i)) >>> 0;
+  return hues[h % hues.length];
+}
+// Primeira mesa livre de verdade na sala escolhida no cadastro (mesma lógica
+// de ocupação de roomFreeInfo, aqui devolvendo o objeto, não a contagem).
+function freeDeskIn(room) {
+  return desks.find((D) => D.room === room && !AGENTS.some((a) => a.desk === D));
+}
+// Agente cadastrado dinamicamente (config/agentes-cadastrados.json, via
+// data.registry) que ainda não está em AGENTS. Entra parado no Lounge (idle);
+// a própria applyRealStatus(), na mesma leva de pollStatus() (chamada depois
+// desta), vai chamar moveTo() se o status real já for outro, reusando a
+// caminhada normal — nenhuma lógica de caminhada específica para dinâmicos.
+// Sala cheia (corrida rara entre o cadastro e este poll): desk fica undefined,
+// o agente entra sem mesa própria (fica só nas filas de espera/lounge) em vez
+// de travar a cena; o próximo poll tenta de novo (nome ainda não bate em AGENTS).
+function addDynamicAgent(entry) {
+  if (!entry?.name || AGENTS.some((a) => a.name === entry.name)) return;
+  const home = entry.room, desk = freeDeskIn(home);
+  if (!desk) { console.warn(`Issue #62: sem mesa livre em "${home}" para "${entry.name}" ainda — tenta no próximo poll.`); return; }
+  const saved = entry.p || generatePalette(entry.id || entry.name);
+  const shirt = shirtFallback(entry.id || entry.name);
+  const p = { shirt, pants: saved.pants, skin: saved.skin, hair: saved.hair, style: saved.style, glasses: saved.glasses, collar: saved.collar };
+  if (saved.longSleeve) p.sleeve = p.shirt;
+  const a = { id: entry.id, name: entry.name, role: ROOMS[home]?.name || home, home, status: 'idle', act: '', desk, p };
+  a.sit = sitFigure(a.p); a.stand = standFigure(a.p);
+  for (const f of [a.sit.g, a.stand.g]) f.traverse((o) => { if (o.isMesh) { o.userData.agent = a; clickables.push(o); } });
+  a.tag = document.createElement('div'); a.tag.className = 'tag';
+  a.tag.innerHTML = '<span class="act"></span><button class="pill"><i class="dot"></i><span></span></button>';
+  a.tag.querySelector('.pill span').textContent = a.name;
+  a.tag.querySelector('.pill').onclick = () => toggleFollow(a);
+  setFollowSelected(a, false);
+  labels.append(a.tag);
+  placeSit(a, seatOf(a, a.status));
+  AGENTS.push(a);
+  byId[a.id] = a;
+  syncDesks();
+  return a;
+}
+// Chamado a cada pollStatus(), ANTES de applyRealStatus(list) — só assim um
+// agente descoberto agora já recebe o status real (REAL_TO_LOCAL) na mesma
+// leva, já que applyRealStatus() procura por nome em AGENTS.find().
+function syncDynamicAgents(registryEntries) {
+  if (!Array.isArray(registryEntries)) return;
+  registryEntries.forEach(addDynamicAgent);
+}
+
 // Conversa (issue #61: histórico real + envio via relay fora de ?demo=1).
 const isDemo = Q.get('demo') === '1';
 const apiUrl = (path) => new URL(path, document.baseURI);
@@ -1690,6 +1750,7 @@ if (Q.get('demo') === '1') {
       if (res.ok) {
         const data = await res.json();
         if (Array.isArray(data.agents) && data.agents.length) {
+          syncDynamicAgents(data.registry);
           applyRealStatus(data.agents);
           if (!registryChecked) { registryChecked = true; initRegistry(data.registryDiff); }
         }

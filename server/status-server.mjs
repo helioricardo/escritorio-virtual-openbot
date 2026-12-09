@@ -4,6 +4,7 @@ import { pathToFileURL, fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import Database from 'better-sqlite3';
 import { readAgentRegistry, writeAgentRegistry, diffAgentRegistry, ROOMS } from '../shared/agent-registry.mjs';
+import { generatePalette } from '../shared/agent-palette.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 // Issue #62: cadastro versionado agente↔sala (config/agentes-cadastrados.json),
@@ -344,7 +345,9 @@ export function readAgentMessages(dbPath, agentName, limit = 40) {
 // da página), o cadastro é relido do disco e comparado aos agentes reais.
 // `registryDiff` viaja no payload de /status para a UI perguntar a Hélio
 // sobre agentes sem cadastro (`unregistered`) ou cadastrados que não existem
-// mais no OpenBot (`missing`).
+// mais no OpenBot (`missing`). `registry` (issue #62, 2ª rodada) viaja os
+// próprios cadastros (id/name/room) — a UI precisa disso para montar o
+// avatar/mesa dos agentes cadastrados dinamicamente, não só dos 9 fixos.
 function refresh(dbPath, registryPath) {
   try {
     if (!dbPath) throw new Error('OPENBOT_DB_PATH não definido');
@@ -355,10 +358,11 @@ function refresh(dbPath, registryPath) {
       type: 'agent.status',
       at: new Date().toISOString(),
       agents: computeStatuses(agents, officeNames),
+      registry: registryEntries,
       registryDiff: diffAgentRegistry(registryEntries, agents),
     };
   } catch (err) {
-    return { type: 'agent.status', at: new Date().toISOString(), agents: [], registryDiff: { unregistered: [], missing: [] }, error: String(err?.message || err) };
+    return { type: 'agent.status', at: new Date().toISOString(), agents: [], registry: [], registryDiff: { unregistered: [], missing: [] }, error: String(err?.message || err) };
   }
 }
 
@@ -486,8 +490,14 @@ export function createStatusServer(options = {}) {
         sendJson(res, 400, { error: `room precisa ser uma das salas: ${ROOMS.join(', ')}.` });
         return;
       }
-      const entries = readAgentRegistry(registryPath).filter((entry) => entry.id !== agentId);
-      entries.push({ id: agentId, name, room });
+      const existing = readAgentRegistry(registryPath);
+      // Issue #62 (3ª rodada): a paleta visual (p) é sorteada só na 1ª vez que
+      // o agente entra no cadastro e fica gravada aqui — uma troca de sala
+      // (mesmo agentId já cadastrado) NUNCA gera uma paleta nova, senão o
+      // visual dele mudaria de uma hora para outra sem motivo.
+      const p = existing.find((entry) => entry.id === agentId)?.p || generatePalette(agentId);
+      const entries = existing.filter((entry) => entry.id !== agentId);
+      entries.push({ id: agentId, name, room, p });
       writeAgentRegistry(registryPath, entries);
       poll();
       sendJson(res, 200, cache);

@@ -410,10 +410,44 @@ test('POST /registry/assign cadastra o agente novo na sala escolhida e some do d
     assert.deepEqual(body.registryDiff.unregistered, []);
 
     const onDisk = JSON.parse(readFileSync(registryPath, 'utf8'));
-    assert.deepEqual(onDisk, [
-      { id: 'agent-dev-1', name: 'Dev', room: 'tech' },
-      { id: 'agent-wpp-1', name: 'WhatsApp Orchestrator', room: 'cowork' },
-    ]);
+    assert.equal(onDisk.length, 2);
+    assert.deepEqual(onDisk[0], { id: 'agent-dev-1', name: 'Dev', room: 'tech' });
+    assert.equal(onDisk[1].id, 'agent-wpp-1');
+    assert.equal(onDisk[1].name, 'WhatsApp Orchestrator');
+    assert.equal(onDisk[1].room, 'cowork');
+    // Issue #62 (3ª rodada): a paleta visual sorteada (p) é gravada no cadastro
+    // na criação e nunca mais muda — sem "shirt" (camisa continua vindo da
+    // cor real capturada no OpenBot, issue #41).
+    assert.ok(onDisk[1].p, 'paleta (p) deve ser gravada no cadastro na criação');
+    assert.equal(onDisk[1].p.shirt, undefined);
+    assert.ok('pants' in onDisk[1].p);
+    assert.ok('skin' in onDisk[1].p);
+    assert.ok('hair' in onDisk[1].p);
+    assert.ok('style' in onDisk[1].p);
+  });
+});
+
+test('POST /registry/assign reaproveita a paleta já sorteada ao trocar a sala do mesmo agente', async () => {
+  await withRegistry([], async ({ url, registryPath }) => {
+    const first = await fetch(`${url}/registry/assign`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ agentId: 'agent-wpp-1', name: 'WhatsApp Orchestrator', room: 'cowork' }),
+    });
+    assert.equal(first.status, 200);
+    const afterFirst = JSON.parse(readFileSync(registryPath, 'utf8'));
+    const palette = afterFirst.find((entry) => entry.id === 'agent-wpp-1').p;
+
+    const second = await fetch(`${url}/registry/assign`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ agentId: 'agent-wpp-1', name: 'WhatsApp Orchestrator', room: 'tech' }),
+    });
+    assert.equal(second.status, 200);
+    const afterSecond = JSON.parse(readFileSync(registryPath, 'utf8'));
+    const entry = afterSecond.find((e) => e.id === 'agent-wpp-1');
+    assert.equal(entry.room, 'tech');
+    assert.deepEqual(entry.p, palette, 'a paleta não deve mudar ao trocar de sala');
   });
 });
 
