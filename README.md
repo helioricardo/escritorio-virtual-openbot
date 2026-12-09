@@ -151,11 +151,13 @@ A lista de agentes do escritório fica num arquivo de cadastro no repositório (
 - **Novos no OpenBot:** agente que existe no OpenBot mas ainda não tem sala. Você escolhe a sala entre **Tech Team, Sala do Bot, Áreas e Coworking**. Cada opção mostra a ocupação, por exemplo “Áreas (1/6)”. Sala cheia continua visível, mas marcada como **“lotado”** e sem poder ser escolhida. O diálogo nunca cria nem remove mesas.
 - **Não estão mais no OpenBot:** agente cadastrado que sumiu do OpenBot. Você escolhe **“Manter”** ou **“Remover do cadastro”**.
 
-Dá para responder só uma parte e salvar; o que ficar sem resposta continua pendente. **“Decidir depois”** (ou `Esc`) fecha sem gravar nada e deixa no painel do escritório a pílula laranja **“N pendências”**, que reabre o diálogo. No próximo reload, ele abre sozinho de novo. Ao salvar, um aviso confirma a mudança, por exemplo “X entrou em Áreas”, e a câmera vai até a sala do agente novo.
+Cada agente novo aparece num cartão com a inicial, o nome e a pergunta “Em qual sala o X vai trabalhar?”, sem nenhum código técnico. Dá para responder só uma parte e salvar; o que ficar sem resposta continua pendente. **“Decidir depois”** (ou `Esc`) fecha sem gravar nada e deixa, no topo do painel do escritório, a faixa laranja **“1 agente aguardando cadastro · Revisar ›”**, que reabre o diálogo. Com o painel minimizado, um ponto laranja no botão do painel avisa que há pendência. No próximo reload, ele abre sozinho de novo. Ao salvar, um aviso confirma a mudança, por exemplo “X entrou em Áreas”, e a câmera vai até a sala do agente novo.
 
-![Diálogo “Cadastro de agentes” sobre a cena escurecida: o agente novo X, com o final do id, e a pergunta “Em qual sala ele trabalha?”. Tech Team (5/5) e Sala do Bot (1/1) aparecem esmaecidas como lotado; Áreas (1/6) e Coworking (3/10) estão disponíveis. Abaixo, “0 de 1 respondida” e os botões Decidir depois e Salvar 0 respostas](docs/readme/cadastro-agentes.jpg)
+![Diálogo “Cadastro de agentes” sobre a cena escurecida: cartão do agente novo X, com a inicial num círculo, o texto “Agente novo no OpenBot” e a pergunta “Em qual sala o X vai trabalhar?”. Áreas (1/6) e Coworking (3/10) aparecem primeiro, disponíveis; Tech Team (5/5) · lotado e Sala do Bot (1/1) · lotado aparecem esmaecidas. Abaixo, “0 de 1 respondida” e os botões Decidir depois e Salvar 0 respostas](docs/readme/cadastro-agentes.jpg)
 
-<sub>Desktop, com dados reais: o agente X já existe no OpenBot e ainda não tem sala. Captura feita sem salvar nenhuma escolha.</sub>
+![Painel do escritório depois de “Decidir depois”: abaixo do título, a faixa laranja “1 agente aguardando cadastro · Revisar ›”](docs/readme/cadastro-pendente.jpg)
+
+<sub>Desktop, com dados reais: o agente X já existe no OpenBot e ainda não tem sala. Capturas feitas sem salvar nenhuma escolha.</sub>
 
 ### Desktop, tablet e telefone
 
