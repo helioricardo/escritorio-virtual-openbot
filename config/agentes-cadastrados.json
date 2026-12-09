@@ -1,12 +1,12 @@
 [
-  { "id": "agent-d51787e5-77d8-4e6f-b26d-45ca7e97cc1d", "name": "Bot", "room": "bot", "p": { "pants": "#2c2838", "skin": "#e2b48c", "hair": "#2b2b30", "style": "short", "collar": "#efe9f5" } },
-  { "id": "agent-41d9a9a5-7169-442a-8f9a-4fef1a6ff3dc", "name": "Tech", "room": "tech", "p": { "pants": "#2e3a4a", "skin": "#e8c4a0", "hair": "#3a2a20", "style": "short", "glasses": true, "collar": "#e9eef2" } },
-  { "id": "agent-9e330299-10f6-4a63-ab7e-0cb17c5e254a", "name": "Design", "room": "tech", "p": { "pants": "#3b3442", "skin": "#f0cfae", "hair": "#b5562e", "style": "long", "collar": "#f2e6dc" } },
-  { "id": "agent-e2936f9f-b8ca-4be5-9da1-46de14e7ab7c", "name": "Dev", "room": "tech", "p": { "pants": "#2b2f3a", "skin": "#a8754f", "hair": "#1b1b1f", "style": "short", "glasses": true } },
-  { "id": "agent-161d59e1-ae11-4ddc-9a9c-042fd27f458d", "name": "QA", "room": "tech", "p": { "pants": "#4a4036", "skin": "#d9a77f", "hair": "#2a1d16", "style": "bun" } },
-  { "id": "agent-4a96e6e9-3552-4cab-8453-5da86cde21e7", "name": "DevOps", "room": "tech", "p": { "pants": "#2f3a2d", "skin": "#c18a63", "hair": "#6b6f75", "style": "short" } },
-  { "id": "agent-c322431d-881c-4950-b992-8638705ab296", "name": "Financeiro", "room": "areas", "p": { "pants": "#263445", "skin": "#f0cfae", "hair": "#5a3a22", "style": "bun", "collar": "#f2f4f7" } },
-  { "id": "agent-31ab9ca7-28ff-4aad-9737-f67e9c1c8ba8", "name": "WhatsApp Orchestrator", "room": "cowork", "p": { "pants": "#26352c", "skin": "#e7c3a0", "hair": "#a0522d", "style": "short" } },
-  { "id": "agent-ce52fe8e-de5d-48de-b30c-114d020777bf", "name": "Domus", "room": "cowork", "p": { "pants": "#3d3a33", "skin": "#8d5e3f", "hair": "#151515", "style": "short" } },
-  { "id": "agent-ec15a81f-f992-4ec6-831e-017b66c8e32b", "name": "Curador Digital", "room": "cowork", "p": { "pants": "#3a2f38", "skin": "#c99470", "hair": "#1e1a1a", "style": "long", "glasses": true } }
+  { "id": "agent-d51787e5-77d8-4e6f-b26d-45ca7e97cc1d", "name": "Bot", "room": "bot", "deskIndex": 0, "p": { "pants": "#2c2838", "skin": "#e2b48c", "hair": "#2b2b30", "style": "short", "collar": "#efe9f5" } },
+  { "id": "agent-41d9a9a5-7169-442a-8f9a-4fef1a6ff3dc", "name": "Tech", "room": "tech", "deskIndex": 4, "p": { "pants": "#2e3a4a", "skin": "#e8c4a0", "hair": "#3a2a20", "style": "short", "glasses": true, "collar": "#e9eef2" } },
+  { "id": "agent-9e330299-10f6-4a63-ab7e-0cb17c5e254a", "name": "Design", "room": "tech", "deskIndex": 0, "p": { "pants": "#3b3442", "skin": "#f0cfae", "hair": "#b5562e", "style": "long", "collar": "#f2e6dc" } },
+  { "id": "agent-e2936f9f-b8ca-4be5-9da1-46de14e7ab7c", "name": "Dev", "room": "tech", "deskIndex": 1, "p": { "pants": "#2b2f3a", "skin": "#a8754f", "hair": "#1b1b1f", "style": "short", "glasses": true } },
+  { "id": "agent-161d59e1-ae11-4ddc-9a9c-042fd27f458d", "name": "QA", "room": "tech", "deskIndex": 2, "p": { "pants": "#4a4036", "skin": "#d9a77f", "hair": "#2a1d16", "style": "bun" } },
+  { "id": "agent-4a96e6e9-3552-4cab-8453-5da86cde21e7", "name": "DevOps", "room": "tech", "deskIndex": 3, "p": { "pants": "#2f3a2d", "skin": "#c18a63", "hair": "#6b6f75", "style": "short" } },
+  { "id": "agent-c322431d-881c-4950-b992-8638705ab296", "name": "Financeiro", "room": "areas", "deskIndex": 0, "p": { "pants": "#263445", "skin": "#f0cfae", "hair": "#5a3a22", "style": "bun", "collar": "#f2f4f7" } },
+  { "id": "agent-31ab9ca7-28ff-4aad-9737-f67e9c1c8ba8", "name": "WhatsApp Orchestrator", "room": "cowork", "deskIndex": 2, "p": { "pants": "#26352c", "skin": "#e7c3a0", "hair": "#a0522d", "style": "short" } },
+  { "id": "agent-ce52fe8e-de5d-48de-b30c-114d020777bf", "name": "Domus", "room": "cowork", "deskIndex": 1, "p": { "pants": "#3d3a33", "skin": "#8d5e3f", "hair": "#151515", "style": "short" } },
+  { "id": "agent-ec15a81f-f992-4ec6-831e-017b66c8e32b", "name": "Curador Digital", "room": "cowork", "deskIndex": 0, "p": { "pants": "#3a2f38", "skin": "#c99470", "hair": "#1e1a1a", "style": "long", "glasses": true } }
 ]

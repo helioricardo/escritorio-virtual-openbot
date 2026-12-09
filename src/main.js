@@ -6,6 +6,10 @@ import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 import { generatePalette } from '../shared/agent-palette.mjs';
 import agentRegistryData from '../config/agentes-cadastrados.json';
+// Issue #62 (4ª/5ª rodada): config/agentes-cadastrados.json é a fonte única
+// de paleta E mesa dos 9 agentes fixos, igualando com os dinâmicos — ver uso
+// em deskAt()/fixedDeskIndex() (mesas) e fixedPalette() (paleta), abaixo.
+const REGISTRY_BY_NAME = Object.fromEntries(agentRegistryData.map((e) => [e.name, e]));
 // Cena voxel do escritório completo (issue #16), portada da prévia aprovada (r3).
 // Pessoas, status e atividades aqui ainda são DADOS DE EXEMPLO: a leitura real
 // do ovo-bridge entra na issue #17, substituindo só a origem dos dados, não a cena.
@@ -257,6 +261,16 @@ function chair(parent, x, z, r = 0, color = '#2f3439') {
 }
 // Mesa: tampo, pés, gabinete, monitor, teclado, mouse, objetos e cadeira. Pessoa senta em local (0, 0.62) olhando para -z.
 const desks = [];
+// Mesa específica de um fixo (índice fixo entre as mesas já construídas da
+// sala, na mesma ordem de sempre) vs. "primeira mesa livre" dos dinâmicos
+// (freeDeskIn(), mais abaixo): esquemas diferentes convivendo no mesmo
+// agentes-cadastrados.json — dinâmico não tem deskIndex, então freeDeskIn()
+// nunca é afetado por isso.
+function deskAt(room, index) { return desks.filter((d) => d.room === room)[index]; }
+function fixedDeskIndex(name, fallback) {
+  const idx = REGISTRY_BY_NAME[name]?.deskIndex;
+  return typeof idx === 'number' ? idx : fallback;
+}
 function desk(room, x, z, r, opts = {}) {
   const d = group(scene, x, z, r), wide = opts.wide ? 1.9 : 1.3;
   B(d, [wide, 0.05, 0.72], [0, 0.725, 0], opts.top || '#e1c597');
@@ -370,7 +384,7 @@ B(walls.N, [3.05, 1.36, 0.02], [-1.2, 1.7, Z0 + 0.07], '#f3efe6', false);
 [[-2.3, 0.5, '#3d7fb8'], [-1.8, 0.75, '#e07a4f'], [-1.3, 0.6, '#4fa36b'], [-0.8, 0.9, '#e0b84f']].forEach(([x, h, c]) => B(walls.N, [0.3, h, 0.02], [x, 1.15 + h / 2, Z0 + 0.09], c, false));
 bookshelf(-4.5, -10.75, 0);
 rug(-2.5, -8.2, 4.2, 3, '#7b5ea7', '#5f4787');
-const botDesk = desk('bot', -2.5, -8.8, Math.PI, { wide: true, top: '#6b4a32', items: ['books', 'lamp', 'mug'], chair: '#3b2f4a', via: (e) => [[-5.2, e.z]] });
+desk('bot', -2.5, -8.8, Math.PI, { wide: true, top: '#6b4a32', items: ['books', 'lamp', 'mug'], chair: '#3b2f4a', via: (e) => [[-5.2, e.z]] });
 chair(scene, -3.1, -7.4, Math.PI + Math.PI, '#5a5f68'); chair(scene, -1.9, -7.4, Math.PI * 2, '#5a5f68');
 plant(0.4, -10.4, 1.2); plant(-5.5, -5.2, 0.9, '#c9744f'); cabinet(0.45, -6.2, -Math.PI / 2);
 
@@ -419,11 +433,16 @@ const board = new THREE.Mesh(new THREE.PlaneGeometry(1.84, 1.09), new THREE.Mesh
 board.rotation.y = Math.PI / 2; board.position.set(X0 + 0.06, 1.7, 4.2); walls.W.add(board);
 [[3.4, 1.95, '#f6d65a'], [3.15, 1.75, '#f39cb0'], [3.4, 1.55, '#8fd3e8']].forEach(([z, y, c]) => B(walls.W, [0.012, 0.17, 0.17], [X0 + 0.01, y, z], c, false));
 const D_ = {};
-D_.design = desk('tech', -12.9, 0.78, Math.PI, { items: ['mug', 'papers', 'plant'], via: techVia });
-D_.dev = desk('tech', -11.55, 0.78, Math.PI, { items: ['books', 'mug'], via: techVia });
-D_.qa = desk('tech', -12.9, 1.62, 0, { items: ['papers', 'lamp'], via: techVia });
-D_.devops = desk('tech', -11.55, 1.62, 0, { items: ['mug', 'plant'], via: techVia });
-D_.tech = desk('tech', -8.4, 0.25, Math.PI, { items: ['books', 'lamp', 'mug'] });
+desk('tech', -12.9, 0.78, Math.PI, { items: ['mug', 'papers', 'plant'], via: techVia });
+desk('tech', -11.55, 0.78, Math.PI, { items: ['books', 'mug'], via: techVia });
+desk('tech', -12.9, 1.62, 0, { items: ['papers', 'lamp'], via: techVia });
+desk('tech', -11.55, 1.62, 0, { items: ['mug', 'plant'], via: techVia });
+desk('tech', -8.4, 0.25, Math.PI, { items: ['books', 'lamp', 'mug'] });
+D_.design = deskAt('tech', fixedDeskIndex('Design', 0));
+D_.dev = deskAt('tech', fixedDeskIndex('Dev', 1));
+D_.qa = deskAt('tech', fixedDeskIndex('QA', 2));
+D_.devops = deskAt('tech', fixedDeskIndex('DevOps', 3));
+D_.tech = deskAt('tech', fixedDeskIndex('Tech', 4));
 B(scene, [2.7, 0.04, 0.06], [-12.22, 0.98, 1.2], '#c9ced6'); // divisória baixa entre as mesas do pod
 roundTable(-8.6, 3.9, 0.6, 0.74, '#e1c597');
 [[-8.6, 3.05], [-7.75, 4.3], [-9.45, 4.3]].forEach(([x, z]) => chair(scene, x, z, faceTo(x, z, -8.6, 3.9)));
@@ -436,7 +455,7 @@ const areaDesks = [
   desk('areas', -1.05, 0.78, Math.PI, { via: areasVia }), desk('areas', 0.3, 0.78, Math.PI, { via: areasVia }),
   desk('areas', -2.4, 1.62, 0, { via: areasVia }), desk('areas', -1.05, 1.62, 0, { via: areasVia }), desk('areas', 0.3, 1.62, 0, { via: areasVia }),
 ];
-D_.financeiro = areaDesks[0];
+D_.financeiro = deskAt('areas', fixedDeskIndex('Financeiro', 0));
 B(scene, [4.0, 0.04, 0.06], [-1.05, 0.98, 1.2], '#c9ced6');
 cabinet(2.9, 4.6, -Math.PI / 2); cabinet(2.9, 5.3, -Math.PI / 2); plant(-4.4, 6.0, 1.0); plant(2.9, -1.9, 0.9, '#c9744f');
 B(scene, [1.6, 0.9, 0.5], [-3.6, 0.45, 6.0], '#e8e3d9'); B(scene, [0.6, 0.35, 0.45], [-3.9, 1.08, 6.0], '#c9cfd5'); B(scene, [0.4, 0.04, 0.3], [-3.9, 1.27, 5.95], '#3a3f46');
@@ -445,7 +464,9 @@ B(scene, [1.6, 0.9, 0.5], [-3.6, 0.45, 6.0], '#e8e3d9'); B(scene, [0.6, 0.35, 0.
 const cwVia = (e) => (e.z > 1.2 ? [[14.4, e.z]] : []);
 const cwDesks = [];
 for (const [z, r] of [[0.78, Math.PI], [1.62, 0]]) for (let i = 0; i < 5; i++) cwDesks.push(desk('cowork', 7.3 + i * 1.35, z, r, { via: cwVia, items: i === 0 && r ? ['books', 'mug'] : i === 1 && r ? ['plant', 'papers'] : i === 2 && r ? ['mug', 'lamp'] : [] }));
-D_.curador = cwDesks[0]; D_.domus = cwDesks[1]; D_.whatsapp = cwDesks[2];
+D_.curador = deskAt('cowork', fixedDeskIndex('Curador Digital', 0));
+D_.domus = deskAt('cowork', fixedDeskIndex('Domus', 1));
+D_.whatsapp = deskAt('cowork', fixedDeskIndex('WhatsApp Orchestrator', 2));
 B(scene, [6.7, 0.04, 0.06], [10, 0.98, 1.2], '#c9ced6');
 for (let i = 0; i < 4; i++) { B(scene, [0.55, 1.6, 0.5], [16.6, 0.8, 0.2 + i * 0.6], ['#7fa7c9', '#e0b84f', '#7fa7c9', '#c25a7c'][i]); B(scene, [0.02, 0.1, 0.05], [16.33, 0.95, 0.2 + i * 0.6], '#f3efe6', false); }
 plant(16.4, -1.9, 1.2); plant(16.4, 6.0, 1.0, '#c9744f'); plant(5.6, 6.0, 0.9); roundTable(15.4, 4.6, 0.5, 0.74, '#e1c597'); chair(scene, 14.55, 4.6, faceTo(14.55, 4.6, 15.4, 4.6)); chair(scene, 16.25, 4.6, faceTo(16.25, 4.6, 15.4, 4.6));
@@ -627,7 +648,6 @@ const STATUS = { working: { label: 'Trabalhando', c: '#1f9e94' }, waiting: { lab
 // são só o fallback mostrado até a cor real do OpenBot chegar (mesmo
 // mecanismo do shirtFallback() dos dinâmicos, mas com os tons exatos que já
 // estavam em uso, pra não mudar nenhum pixel do visual atual).
-const REGISTRY_BY_NAME = Object.fromEntries(agentRegistryData.map((e) => [e.name, e]));
 const FIXED_SHIRT = { bot: '#7b5ea7', tech: '#4f6f86', design: '#d0857a', dev: '#5c5f92', qa: '#d2a253', devops: '#6f8f63', financeiro: '#3f7fbf', curador: '#c25a7c', domus: '#d9883a', whatsapp: '#2f9e63' };
 const FIXED_SLEEVE_IDS = new Set(['dev', 'devops']); // manga igual à camisa, como no array anterior
 function fixedPalette(id, name) {
@@ -648,7 +668,7 @@ const AGENTS = [
   { id: 'domus', name: 'Domus', role: 'Coworking', home: 'cowork', status: 'idle', act: '', work: 'Verificando a casa', p: fixedPalette('domus', 'Domus') },
   { id: 'whatsapp', name: 'WhatsApp Orchestrator', role: 'Coworking', home: 'cowork', status: 'working', act: 'Respondendo mensagens', p: fixedPalette('whatsapp', 'WhatsApp Orchestrator') },
 ];
-D_.bot = botDesk;
+D_.bot = deskAt('bot', fixedDeskIndex('Bot', 0));
 const byId = Object.fromEntries(AGENTS.map((a) => [a.id, a]));
 // Lotação (issue #38): cada sala de espera tem lugares sentados, depois
 // posições em pé e, por fim, um excesso sem limite (agentes ocultos, contados
