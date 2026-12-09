@@ -1472,7 +1472,12 @@ if (Q.get('demo') === '1') {
   const scrim = el('registry-scrim'), dlg = el('p-registry'), regBody = el('registry-body');
   const regCount = el('registry-count'), regError = el('registry-error');
   const regLater = el('registry-later'), regSave = el('registry-save'), regClose = el('registry-close');
-  const regPill = el('registry-pending');
+  const regBanner = el('registry-banner'), regBannerText = el('registry-banner-text');
+  const officeMin = el('p-office').querySelector('.min'), officeMinDot = el('office-min-dot');
+  // Issue #62 (Revisão 2): minimizar/restaurar o escritório reaplica o ponto
+  // e o complemento do aria-label de pendência, que o listener genérico de
+  // ".min" (declarado antes deste bloco, sem acesso a este estado) acabou de sobrescrever.
+  officeMin.addEventListener('click', () => updateRegistryBanner());
   const registryTotalCount = () => registryDiff.unregistered.length + registryDiff.missing.length;
   const registryAnsweredCount = () => {
     let n = 0;
@@ -1493,26 +1498,39 @@ if (Q.get('demo') === '1') {
   const WORK_ROOMS = ['tech', 'bot', 'areas', 'cowork'];
   function escapeHtml(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
   function sortByName(list) { return [...list].sort((x, y) => x.name.localeCompare(y.name, 'pt-BR')); }
+  function initialOf(name) { return escapeHtml((name.trim().charAt(0) || '?').toUpperCase()); }
+  // Revisão 2 (Design, 09/12): salas livres primeiro, lotadas depois, cada
+  // chip com um texto só ("Nome (ocupadas/total)", "· lotado" quando cheia).
+  function roomChipsHtml(agentId) {
+    const rooms = WORK_ROOMS.map((id) => {
+      const r = ROOMS[id];
+      const { total, free } = roomFreeInfo(id);
+      const occupied = total - free;
+      return { id, r, total, occupied, full: free <= 0 };
+    });
+    const ordered = [...rooms.filter((x) => !x.full), ...rooms.filter((x) => x.full)];
+    const allFull = rooms.every((x) => x.full);
+    const chips = ordered.map(({ id, r, total, occupied, full }) => {
+      const checked = registryDecisions.get(agentId) === id;
+      const text = full ? `${escapeHtml(r.name)} (${occupied}/${total}) · lotado` : `${escapeHtml(r.name)} (${occupied}/${total})`;
+      const a11y = `${r.name}, ${occupied} de ${total} mesas${full ? ', lotado' : ''}`;
+      return `<label class="chip room-chip${full ? ' is-disabled' : ''}" style="--c:${r.c}"><input type="radio" name="room-${agentId}" value="${id}" aria-label="${escapeHtml(a11y)}"${checked ? ' checked' : ''}${full ? ' disabled' : ''}><i></i><span>${text}</span></label>`;
+    }).join('');
+    return { chips, allFull };
+  }
   function renderRegistryBody() {
     regBody.innerHTML = '';
     if (registryDiff.unregistered.length) {
       const sec = document.createElement('section'); sec.className = 'reg-group';
       sec.innerHTML = `<h3>Novos no OpenBot (${registryDiff.unregistered.length})</h3>`;
       sortByName(registryDiff.unregistered).forEach((a) => {
-        const fs = document.createElement('fieldset'); fs.className = 'reg-row'; fs.dataset.agentId = a.id;
-        const short = a.id.length > 8 ? `…${a.id.slice(-8)}` : a.id;
-        const chips = WORK_ROOMS.map((id) => {
-          const r = ROOMS[id];
-          const { total, free } = roomFreeInfo(id);
-          const occupied = total - free;
-          const full = free <= 0;
-          const label = full ? 'lotado' : `${free} ${free === 1 ? 'livre' : 'livres'}`;
-          const checked = registryDecisions.get(a.id) === id;
-          return `<label class="chip room-chip${full ? ' is-disabled' : ''}" style="--c:${r.c}"><input type="radio" name="room-${a.id}" value="${id}"${checked ? ' checked' : ''}${full ? ' disabled' : ''}><i></i><span>${escapeHtml(r.name)} (${occupied}/${total})</span><small>${label}</small></label>`;
-        }).join('');
-        fs.innerHTML = `<legend><b>${escapeHtml(a.name)}</b> <small>${short}</small></legend><p class="reg-q">Em qual sala ele trabalha?</p><div class="reg-chips">${chips}</div>`;
-        fs.querySelectorAll('input[type=radio]').forEach((inp) => inp.addEventListener('change', () => { registryDecisions.set(a.id, inp.value); updateRegistryFooter(); }));
-        sec.append(fs);
+        const dup = registryDiff.unregistered.filter((x) => x.name === a.name).length > 1;
+        const headId = `reg-head-${a.id}`, qId = `reg-q-${a.id}`;
+        const { chips, allFull } = roomChipsHtml(a.id);
+        const row = document.createElement('div'); row.className = 'reg-row'; row.dataset.agentId = a.id;
+        row.innerHTML = `<div class="reg-head"><span class="reg-avatar" aria-hidden="true">${initialOf(a.name)}</span><div><b id="${headId}">${escapeHtml(a.name)}</b><small>Agente novo no OpenBot</small>${dup ? '<small class="reg-dup">outro agente com o mesmo nome</small>' : ''}</div></div><p class="reg-q" id="${qId}">Em qual sala o ${escapeHtml(a.name)} vai trabalhar?</p><div class="reg-chips" role="radiogroup" aria-labelledby="${headId} ${qId}">${chips}</div>${allFull ? '<p class="reg-full-hint">Nenhuma sala com mesa livre.</p>' : ''}`;
+        row.querySelectorAll('input[type=radio]').forEach((inp) => inp.addEventListener('change', () => { registryDecisions.set(a.id, inp.value); updateRegistryFooter(); }));
+        sec.append(row);
       });
       regBody.append(sec);
     }
@@ -1520,12 +1538,12 @@ if (Q.get('demo') === '1') {
       const sec = document.createElement('section'); sec.className = 'reg-group';
       sec.innerHTML = `<h3>Não estão mais no OpenBot (${registryDiff.missing.length})</h3>`;
       sortByName(registryDiff.missing).forEach((a) => {
-        const fs = document.createElement('fieldset'); fs.className = 'reg-row'; fs.dataset.agentId = a.id;
         const roomName = ROOMS[a.room] ? ROOMS[a.room].name : a.room;
         const dec = registryDecisions.get(a.id);
-        fs.innerHTML = `<legend><b>${escapeHtml(a.name)}</b> · <small>${escapeHtml(roomName)}</small></legend><p class="reg-q">Não aparece mais no OpenBot. Remover do cadastro?</p><div class="reg-toggle"><label class="chip"><input type="radio" name="rm-${a.id}" value="keep"${dec === 'keep' ? ' checked' : ''}>Manter</label><label class="chip"><input type="radio" name="rm-${a.id}" value="remove"${dec === 'remove' ? ' checked' : ''}>Remover do cadastro</label></div>`;
-        fs.querySelectorAll('input[type=radio]').forEach((inp) => inp.addEventListener('change', () => { registryDecisions.set(a.id, inp.value); updateRegistryFooter(); }));
-        sec.append(fs);
+        const row = document.createElement('div'); row.className = 'reg-row'; row.dataset.agentId = a.id;
+        row.innerHTML = `<div class="reg-head"><span class="reg-avatar is-muted" aria-hidden="true">${initialOf(a.name)}</span><div><b>${escapeHtml(a.name)}</b><small>Não aparece mais no OpenBot · estava em ${escapeHtml(roomName)}</small></div></div><div class="reg-toggle" role="radiogroup" aria-label="Ação de cadastro para ${escapeHtml(a.name)}"><label class="chip"><input type="radio" name="rm-${a.id}" value="keep"${dec === 'keep' ? ' checked' : ''}>Manter</label><label class="chip"><input type="radio" name="rm-${a.id}" value="remove"${dec === 'remove' ? ' checked' : ''}>Remover do cadastro</label></div>`;
+        row.querySelectorAll('input[type=radio]').forEach((inp) => inp.addEventListener('change', () => { registryDecisions.set(a.id, inp.value); updateRegistryFooter(); }));
+        sec.append(row);
       });
       regBody.append(sec);
     }
@@ -1537,10 +1555,19 @@ if (Q.get('demo') === '1') {
     regSave.disabled = answered === 0 || registrySaving;
     regSave.textContent = registrySaving ? 'Salvando…' : `Salvar ${answered} resposta${answered === 1 ? '' : 's'}`;
   }
-  function updateRegistryPill() {
+  // Revisão 2: a faixa só aparece com o diálogo fechado (adiado ou parcial).
+  function updateRegistryBanner() {
     const total = registryTotalCount();
-    regPill.hidden = total === 0;
-    if (total > 0) regPill.textContent = `${total} pendência${total === 1 ? '' : 's'}`;
+    const pending = total > 0 && dlg.hidden;
+    regBanner.hidden = !pending;
+    if (pending) {
+      regBannerText.textContent = registryDiff.missing.length
+        ? `${total} alteraç${total === 1 ? 'ão' : 'ões'} de cadastro pendente${total === 1 ? '' : 's'}`
+        : `${total} agente${total === 1 ? '' : 's'} aguardando cadastro`;
+    }
+    officeMinDot.hidden = !pending;
+    const isMin = el('p-office').classList.contains('is-min');
+    officeMin.setAttribute('aria-label', (isMin ? 'Restaurar' : 'Minimizar') + ' painel do escritório' + (pending ? `, ${total} cadastro${total === 1 ? '' : 's'} pendente${total === 1 ? '' : 's'}` : ''));
   }
   function registryTrapKeydown(e) {
     if (e.key === 'Escape') { e.preventDefault(); regLater.click(); return; }
@@ -1555,9 +1582,10 @@ if (Q.get('demo') === '1') {
     renderRegistryBody();
     if (!dlg.hidden) return;
     scrim.hidden = false; dlg.hidden = false;
+    updateRegistryBanner(); // Revisão 2: nunca junto com o diálogo aberto
     [...document.body.children].forEach((c) => { if (c !== scrim && c !== dlg) c.setAttribute('inert', ''); });
     document.addEventListener('keydown', registryTrapKeydown, true);
-    const firstUnanswered = [...dlg.querySelectorAll('fieldset.reg-row')].find((fs) => !fs.querySelector('input:checked'));
+    const firstUnanswered = [...dlg.querySelectorAll('.reg-row')].find((row) => !row.querySelector('input:checked'));
     const target = (firstUnanswered && firstUnanswered.querySelector('input,button')) || regClose;
     requestAnimationFrame(() => target.focus());
   }
@@ -1566,9 +1594,10 @@ if (Q.get('demo') === '1') {
     scrim.hidden = true; dlg.hidden = true;
     document.removeEventListener('keydown', registryTrapKeydown, true);
     [...document.body.children].forEach((c) => c.removeAttribute('inert'));
-    (regPill.hidden ? el('p-office') : regPill).focus();
+    updateRegistryBanner();
+    (regBanner.hidden ? el('p-office') : regBanner).focus();
   }
-  regLater.onclick = () => { closeRegistryModal(); updateRegistryPill(); };
+  regLater.onclick = () => closeRegistryModal();
   regClose.onclick = () => regLater.click();
   async function saveRegistryDecisions() {
     if (registrySaving) return;
@@ -1601,8 +1630,8 @@ if (Q.get('demo') === '1') {
       registryDiff.missing = registryDiff.missing.filter((a) => a.id !== r.id);
     });
     regError.hidden = !failed.length;
-    if (!failed.length && registryTotalCount() === 0) closeRegistryModal(); else renderRegistryBody();
-    updateRegistryPill();
+    if (!failed.length && registryTotalCount() === 0) closeRegistryModal();
+    else { renderRegistryBody(); updateRegistryBanner(); }
     if (ok.length === 1 && ok[0].kind !== 'keep') {
       const r = ok[0];
       toast(r.kind === 'assign' ? `${r.name} entrou em ${ROOMS[r.room].name}` : `${r.name} saiu do cadastro`);
@@ -1612,10 +1641,9 @@ if (Q.get('demo') === '1') {
     }
   }
   regSave.onclick = saveRegistryDecisions;
-  regPill.onclick = () => openRegistryModal();
+  regBanner.onclick = () => openRegistryModal();
   function initRegistry(diff) {
     registryDiff = diff || { unregistered: [], missing: [] };
-    updateRegistryPill();
     if (registryTotalCount() > 0) openRegistryModal();
   }
   function applyRealStatus(list) {

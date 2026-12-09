@@ -15,11 +15,12 @@
   <header class="ph">
     <span class="logo" aria-hidden="true">O</span>
     <div class="brand"><b>Escritório OpenBot</b><small id="data-mode" class="demo"><i class="dot demo"></i>Prévia · dados de exemplo</small></div>
-    <button class="pill pending" id="registry-pending" type="button" hidden>0 pendências</button>
     <span class="clock" id="clock"></span>
     <button class="min" data-min="p-office" aria-expanded="true" aria-label="Minimizar painel do escritório">–</button>
+    <span class="reg-dot" id="office-min-dot" hidden aria-hidden="true"></span>
   </header>
   <div class="pbody">
+    <button class="registry-banner" id="registry-banner" type="button" hidden><span id="registry-banner-text"></span><span class="reg-banner-cta" aria-hidden="true">Revisar ›</span></button>
     <div class="counters" role="group" aria-label="Contadores">
       <button class="counter" data-filter="working"><b id="c-working">0</b><span>trabalhando</span></button>
       <button class="counter hot" data-filter="waiting"><b id="c-waiting">0</b><span>precisam de você</span></button>

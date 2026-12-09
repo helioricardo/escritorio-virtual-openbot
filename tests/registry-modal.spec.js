@@ -21,8 +21,8 @@ test('agente novo no OpenBot: diálogo abre, pede a sala e salva via /registry/a
   const dialog = page.locator('#p-registry');
   await expect(dialog).toBeVisible();
   await expect(dialog.locator('.reg-group')).toContainText('Novos no OpenBot (1)');
-  await expect(dialog).toContainText('X');
-  await expect(dialog).toContainText('…6fb8fd4b');
+  await expect(dialog).toContainText('Em qual sala o X vai trabalhar?');
+  await expect(dialog).not.toContainText('8c47f808'); // Revisão 2: nenhum id técnico na tela
 
   await dialog.locator('input[type=radio][value=cowork]').check();
   const save = dialog.locator('#registry-save');
@@ -90,20 +90,26 @@ test('sem diferença no cadastro: o diálogo não aparece', async ({ page }) => 
   await page.goto('/');
   await page.waitForTimeout(300);
   await expect(page.locator('#p-registry')).toBeHidden();
-  await expect(page.locator('#registry-pending')).toBeHidden();
+  await expect(page.locator('#registry-banner')).toBeHidden();
 });
 
-test('"Decidir depois" fecha sem gravar e mostra a pílula de pendência, que reabre o diálogo', async ({ page }) => {
+// Revisão 2 (Design, 09/12): a faixa de pendência não cabe no cabeçalho do
+// painel — vira uma faixa de largura total dentro do corpo do painel, e só
+// aparece depois que o diálogo é adiado (nunca com o diálogo aberto).
+test('"Decidir depois" fecha sem gravar e mostra a faixa de pendência (fora do cabeçalho), que reabre o diálogo', async ({ page }) => {
   await mockStatus(page, {}, {}, { unregistered: [NEW_AGENT], missing: [] });
   await page.goto('/');
 
-  const dialog = page.locator('#p-registry'), pill = page.locator('#registry-pending');
+  const dialog = page.locator('#p-registry'), banner = page.locator('#registry-banner');
   await expect(dialog).toBeVisible();
+  await expect(banner).toBeHidden(); // nunca junto com o diálogo aberto
   await dialog.locator('#registry-later').click();
   await expect(dialog).toBeHidden();
-  await expect(pill).toBeVisible();
-  await expect(pill).toContainText('1 pendência');
+  await expect(banner).toBeVisible();
+  await expect(banner).toContainText('1 agente aguardando cadastro');
+  await expect(page.locator('#p-office > .pbody > #registry-banner')).toHaveCount(1); // faixa no corpo, não no cabeçalho
 
-  await pill.click();
+  await banner.click();
   await expect(dialog).toBeVisible();
+  await expect(banner).toBeHidden();
 });
