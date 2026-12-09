@@ -5,6 +5,7 @@ import quadroSavanaUrl from './assets/quadro-savana.png';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 import { generatePalette } from '../shared/agent-palette.mjs';
+import agentRegistryData from '../config/agentes-cadastrados.json';
 // Cena voxel do escritório completo (issue #16), portada da prévia aprovada (r3).
 // Pessoas, status e atividades aqui ainda são DADOS DE EXEMPLO: a leitura real
 // do ovo-bridge entra na issue #17, substituindo só a origem dos dados, não a cena.
@@ -615,17 +616,37 @@ function activityIconColor(a, st) {
 
 // ---------- agentes (aparência, status e atividades: EXEMPLOS) ----------
 const STATUS = { working: { label: 'Trabalhando', c: '#1f9e94' }, waiting: { label: 'Precisa de você', c: '#e08a2c' }, idle: { label: 'Sem tarefa', c: '#8a93a0' }, walking: { label: 'A caminho', c: '#5b7bd5' } };
+// Issue #62 (4ª rodada, pedido de Hélio): unifica a configuração visual dos
+// 9 fixos com os agentes dinâmicos — a paleta `p` (pele/cabelo/estilo/
+// óculos/colarinho) de todos vem de config/agentes-cadastrados.json, não
+// mais de um literal hardcoded aqui. Import estático (Vite inclui o JSON no
+// bundle) em vez do fetch assíncrono de /status: os 9 fixos precisam da
+// paleta já no primeiro frame, antes de qualquer poll responder — o mesmo
+// arquivo que o servidor lê em runtime, só resolvido em tempo de build.
+// A camisa continua de fora do JSON (regra da #41/#62): os valores abaixo
+// são só o fallback mostrado até a cor real do OpenBot chegar (mesmo
+// mecanismo do shirtFallback() dos dinâmicos, mas com os tons exatos que já
+// estavam em uso, pra não mudar nenhum pixel do visual atual).
+const REGISTRY_BY_NAME = Object.fromEntries(agentRegistryData.map((e) => [e.name, e]));
+const FIXED_SHIRT = { bot: '#7b5ea7', tech: '#4f6f86', design: '#d0857a', dev: '#5c5f92', qa: '#d2a253', devops: '#6f8f63', financeiro: '#3f7fbf', curador: '#c25a7c', domus: '#d9883a', whatsapp: '#2f9e63' };
+const FIXED_SLEEVE_IDS = new Set(['dev', 'devops']); // manga igual à camisa, como no array anterior
+function fixedPalette(id, name) {
+  const shirt = FIXED_SHIRT[id];
+  const p = { shirt, ...(REGISTRY_BY_NAME[name]?.p || {}) };
+  if (FIXED_SLEEVE_IDS.has(id)) p.sleeve = shirt;
+  return p;
+}
 const AGENTS = [
-  { id: 'bot', name: 'Bot', role: 'Gerência', home: 'bot', status: 'working', act: 'Coordenando as equipes', p: { shirt: '#7b5ea7', pants: '#2c2838', skin: '#e2b48c', hair: '#2b2b30', style: 'short', collar: '#efe9f5' } },
-  { id: 'tech', name: 'Tech', role: 'Tech Lead', home: 'tech', status: 'working', act: 'Revisando plano', p: { shirt: '#4f6f86', pants: '#2e3a4a', skin: '#e8c4a0', hair: '#3a2a20', style: 'short', glasses: true, collar: '#e9eef2' } },
-  { id: 'design', name: 'Design', role: 'Product Designer', home: 'tech', status: 'working', act: 'Desenhando telas', p: { shirt: '#d0857a', pants: '#3b3442', skin: '#f0cfae', hair: '#b5562e', style: 'long', collar: '#f2e6dc' } },
-  { id: 'dev', name: 'Dev', role: 'Engenheiro de Software', home: 'tech', status: 'working', act: 'Escrevendo código', p: { shirt: '#5c5f92', pants: '#2b2f3a', skin: '#a8754f', hair: '#1b1b1f', style: 'short', sleeve: '#5c5f92', glasses: true } },
-  { id: 'qa', name: 'QA', role: 'QA e Revisão', home: 'tech', status: 'waiting', act: 'Aguardando sua aprovação', work: 'Testando entrega', p: { shirt: '#d2a253', pants: '#4a4036', skin: '#d9a77f', hair: '#2a1d16', style: 'bun' } },
-  { id: 'devops', name: 'DevOps', role: 'Plataforma', home: 'tech', status: 'idle', act: '', work: 'Ajustando deploy', p: { shirt: '#6f8f63', pants: '#2f3a2d', skin: '#c18a63', hair: '#6b6f75', style: 'short', sleeve: '#6f8f63' } },
-  { id: 'financeiro', name: 'Financeiro', role: 'Áreas', home: 'areas', status: 'waiting', act: 'Aguardando sua autorização', work: 'Conciliando lançamentos', p: { shirt: '#3f7fbf', pants: '#263445', skin: '#f0cfae', hair: '#5a3a22', style: 'bun', collar: '#f2f4f7' } },
-  { id: 'curador', name: 'Curador Digital', role: 'Coworking', home: 'cowork', status: 'working', act: 'Organizando notas', p: { shirt: '#c25a7c', pants: '#3a2f38', skin: '#c99470', hair: '#1e1a1a', style: 'long', glasses: true } },
-  { id: 'domus', name: 'Domus', role: 'Coworking', home: 'cowork', status: 'idle', act: '', work: 'Verificando a casa', p: { shirt: '#d9883a', pants: '#3d3a33', skin: '#8d5e3f', hair: '#151515', style: 'short' } },
-  { id: 'whatsapp', name: 'WhatsApp Orchestrator', role: 'Coworking', home: 'cowork', status: 'working', act: 'Respondendo mensagens', p: { shirt: '#2f9e63', pants: '#26352c', skin: '#e7c3a0', hair: '#a0522d', style: 'short' } },
+  { id: 'bot', name: 'Bot', role: 'Gerência', home: 'bot', status: 'working', act: 'Coordenando as equipes', p: fixedPalette('bot', 'Bot') },
+  { id: 'tech', name: 'Tech', role: 'Tech Lead', home: 'tech', status: 'working', act: 'Revisando plano', p: fixedPalette('tech', 'Tech') },
+  { id: 'design', name: 'Design', role: 'Product Designer', home: 'tech', status: 'working', act: 'Desenhando telas', p: fixedPalette('design', 'Design') },
+  { id: 'dev', name: 'Dev', role: 'Engenheiro de Software', home: 'tech', status: 'working', act: 'Escrevendo código', p: fixedPalette('dev', 'Dev') },
+  { id: 'qa', name: 'QA', role: 'QA e Revisão', home: 'tech', status: 'waiting', act: 'Aguardando sua aprovação', work: 'Testando entrega', p: fixedPalette('qa', 'QA') },
+  { id: 'devops', name: 'DevOps', role: 'Plataforma', home: 'tech', status: 'idle', act: '', work: 'Ajustando deploy', p: fixedPalette('devops', 'DevOps') },
+  { id: 'financeiro', name: 'Financeiro', role: 'Áreas', home: 'areas', status: 'waiting', act: 'Aguardando sua autorização', work: 'Conciliando lançamentos', p: fixedPalette('financeiro', 'Financeiro') },
+  { id: 'curador', name: 'Curador Digital', role: 'Coworking', home: 'cowork', status: 'working', act: 'Organizando notas', p: fixedPalette('curador', 'Curador Digital') },
+  { id: 'domus', name: 'Domus', role: 'Coworking', home: 'cowork', status: 'idle', act: '', work: 'Verificando a casa', p: fixedPalette('domus', 'Domus') },
+  { id: 'whatsapp', name: 'WhatsApp Orchestrator', role: 'Coworking', home: 'cowork', status: 'working', act: 'Respondendo mensagens', p: fixedPalette('whatsapp', 'WhatsApp Orchestrator') },
 ];
 D_.bot = botDesk;
 const byId = Object.fromEntries(AGENTS.map((a) => [a.id, a]));
