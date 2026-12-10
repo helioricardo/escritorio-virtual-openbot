@@ -567,14 +567,14 @@ test('POST /registry/assign recusa sala sem mesa livre e não grava nada', async
   });
 });
 
-test('POST /registry/assign: mesma sala mantém a mesa; outra sala ganha mesa nova sem itens e rota da antiga', async () => {
+test('POST /registry/assign: mesma sala mantém a mesa; outra sala ganha mesa nova sem os itens da antiga', async () => {
   await withRegistry(
-    [{ id: 'agent-wpp-1', name: 'WhatsApp Orchestrator', room: 'cowork', profile: { role: 'Especialista', deskIndex: 4, items: ['mug'], via: 'cowork', p: { pants: '#2c2838' } } }],
+    [{ id: 'agent-wpp-1', name: 'WhatsApp Orchestrator', room: 'cowork', profile: { role: 'Especialista', deskIndex: 4, items: ['mug'], p: { pants: '#2c2838' } } }],
     async ({ url, registryPath }) => {
       await assign(url, { agentId: 'agent-wpp-1', name: 'WhatsApp Orchestrator', room: 'cowork' });
       let entry = JSON.parse(readFileSync(registryPath, 'utf8'))[0];
       const { role: _r1, ...same } = entry.profile; // cargo vem do OpenBot (title)
-      assert.deepEqual(same, { deskIndex: 4, items: ['mug'], via: 'cowork', p: { pants: '#2c2838' } });
+      assert.deepEqual(same, { deskIndex: 4, items: ['mug'], p: { pants: '#2c2838' } });
       await assign(url, { agentId: 'agent-wpp-1', name: 'WhatsApp Orchestrator', room: 'areas' });
       entry = JSON.parse(readFileSync(registryPath, 'utf8'))[0];
       assert.equal(entry.room, 'areas');
