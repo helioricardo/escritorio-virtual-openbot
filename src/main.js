@@ -6,19 +6,14 @@ import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 import { generatePalette } from '../shared/agent-palette.mjs';
 import agentRegistryFile from '../config/agentes-cadastrados.json';
-// Issue #62: config/agentes-cadastrados.json é a fonte única do setup dos
-// agentes — fixos e dinâmicos. Formato { _help, agents }: _help é só a ajuda
-// para quem edita o arquivo (ignorada aqui). Cada entrada separa
-// `profile` (características: slug, role, deskIndex, items, via, p) de
-// `status` (placeholders status/act/work, sobrescritos ao vivo pelo poll);
-// em runtime tudo é juntado num objeto só em AGENTS (ver fixedAgent()).
-// Dois namespaces de id convivem no campo `id` de AGENTS: nos 9 fixos é o
-// slug interno da cena (profile.slug, ex. 'bot', usado em ?walk=dev:working e
-// testes); nos dinâmicos é o id real do OpenBot (ex. 'agent-d51787e5-...').
-// O id do OpenBot dos fixos continua no `id` da entrada do cadastro.
+// Issue #62: config/agentes-cadastrados.json é a fonte única de todos os
+// agentes da cena. Todos seguem o mesmo caminho (addAgent(), mais abaixo):
+// o id interno é sempre o id do OpenBot, a mesa vem de profile.deskIndex
+// (índice entre as mesas da sala) e o resto do perfil (role, items, via, p)
+// também vem do cadastro. Documentação: docs/agentes-cadastrados.md.
 const agentRegistryData = Array.isArray(agentRegistryFile) ? agentRegistryFile : agentRegistryFile.agents || [];
-// Dono fixo de cada mesa, por "sala:deskIndex" — desk() lê itens e via dele.
-const FIXED_DESK_OWNER = new Map(agentRegistryData
+// Dono de cada mesa, por "sala:deskIndex" — desk() lê itens e via dele.
+const DESK_OWNER = new Map(agentRegistryData
   .filter((e) => typeof e.profile?.deskIndex === 'number')
   .map((e) => [`${e.room}:${e.profile.deskIndex}`, e.profile]));
 // Cena voxel do escritório completo (issue #16), portada da prévia aprovada (r3).
@@ -272,9 +267,9 @@ function chair(parent, x, z, r = 0, color = '#2f3439') {
 }
 // Mesa: tampo, pés, gabinete, monitor, teclado, mouse, objetos e cadeira. Pessoa senta em local (0, 0.62) olhando para -z.
 const desks = [];
-// Mesa específica de um fixo (profile.deskIndex: índice entre as mesas da
-// sala, na ordem em que são construídas abaixo) vs. "primeira mesa livre" dos
-// dinâmicos (freeDeskIn(), mais abaixo) — dinâmico não tem deskIndex.
+// Mesa de um agente: profile.deskIndex é o índice entre as mesas da sala, na
+// ordem em que são construídas abaixo (o servidor grava esse índice na hora
+// do cadastro: a primeira mesa livre da sala).
 function deskAt(room, index) { return desks.filter((d) => d.room === room)[index]; }
 // Regras de rota (profile.via no cadastro): desvio que o agente faz ao sair da
 // mesa até o corredor. JSON não guarda função, então o cadastro guarda o id da
@@ -285,9 +280,9 @@ const VIA_RULES = {
   areas: (e) => (e.z > 1.2 ? [[2.4, e.z]] : []),
   cowork: (e) => (e.z > 1.2 ? [[14.4, e.z]] : []),
 };
-// Mesa livre (sem dono fixo) usa a regra da própria sala, sem itens.
+// Mesa sem dono no cadastro usa a regra da própria sala, sem itens.
 function deskSetup(room) {
-  const owner = FIXED_DESK_OWNER.get(`${room}:${desks.filter((D) => D.room === room).length}`);
+  const owner = DESK_OWNER.get(`${room}:${desks.filter((D) => D.room === room).length}`);
   const viaId = owner && 'via' in owner ? owner.via : room;
   return { items: owner?.items || [], via: viaId ? VIA_RULES[viaId] : null };
 }
@@ -641,39 +636,30 @@ function activityIconColor(a, st) {
 
 // ---------- agentes (aparência, status e atividades: EXEMPLOS) ----------
 const STATUS = { working: { label: 'Trabalhando', c: '#1f9e94' }, waiting: { label: 'Precisa de você', c: '#e08a2c' }, idle: { label: 'Sem tarefa', c: '#8a93a0' }, walking: { label: 'A caminho', c: '#5b7bd5' } };
-// Issue #62: os 9 fixos (entradas do cadastro com profile.slug) são montados
-// a partir de config/agentes-cadastrados.json, que só guarda característica
-// (profile). Status NÃO é característica: o estado inicial de cada fixo
-// (antes do 1º poll e no modo demonstração ?demo=1) mora aqui, em
-// INITIAL_STATE, pelo slug; o poll de /status sobrescreve tudo ao vivo.
-// Dinâmicos e slugs sem entrada nascem em NEUTRAL_START (sem tarefa).
+// Status NÃO é característica do cadastro: o estado inicial (antes do 1º
+// poll e no modo demonstração ?demo=1) mora aqui, em INITIAL_STATE, pelo id
+// do OpenBot; o poll de /status sobrescreve tudo ao vivo. Quem não tem
+// entrada aqui (ex.: um agente recém-cadastrado) nasce em NEUTRAL_START.
 // p.shirt no cadastro é só a camisa PADRÃO: a cor real do OpenBot a substitui
 // ao vivo assim que chega (#41, applyAvatarColor). longSleeve = manga igual à
-// camisa, mesma convenção dos dinâmicos (sleeve === shirt compartilha o
-// material, então a manga acompanha a recoloração ao vivo).
-// Documentação dos campos: docs/agentes-cadastrados.md.
+// camisa (sleeve === shirt compartilha o material, então a manga acompanha a
+// recoloração ao vivo).
 const NEUTRAL_START = { status: 'idle', act: '' };
 const INITIAL_STATE = {
-  bot: { status: 'working', act: 'Coordenando as equipes' },
-  tech: { status: 'working', act: 'Revisando plano' },
-  design: { status: 'working', act: 'Desenhando telas' },
-  dev: { status: 'working', act: 'Escrevendo código' },
-  qa: { status: 'waiting', act: 'Aguardando sua aprovação', work: 'Testando entrega' },
-  devops: { status: 'idle', act: '', work: 'Ajustando deploy' },
-  financeiro: { status: 'waiting', act: 'Aguardando sua autorização', work: 'Conciliando lançamentos' },
-  curador: { status: 'working', act: 'Organizando notas' },
-  domus: { status: 'idle', act: '', work: 'Verificando a casa' },
-  whatsapp: { status: 'working', act: 'Respondendo mensagens' },
+  'agent-d51787e5-77d8-4e6f-b26d-45ca7e97cc1d': { status: 'working', act: 'Coordenando as equipes' }, // Bot
+  'agent-41d9a9a5-7169-442a-8f9a-4fef1a6ff3dc': { status: 'working', act: 'Revisando plano' }, // Tech
+  'agent-9e330299-10f6-4a63-ab7e-0cb17c5e254a': { status: 'working', act: 'Desenhando telas' }, // Design
+  'agent-e2936f9f-b8ca-4be5-9da1-46de14e7ab7c': { status: 'working', act: 'Escrevendo código' }, // Dev
+  'agent-161d59e1-ae11-4ddc-9a9c-042fd27f458d': { status: 'waiting', act: 'Aguardando sua aprovação', work: 'Testando entrega' }, // QA
+  'agent-4a96e6e9-3552-4cab-8453-5da86cde21e7': { status: 'idle', act: '', work: 'Ajustando deploy' }, // DevOps
+  'agent-c322431d-881c-4950-b992-8638705ab296': { status: 'waiting', act: 'Aguardando sua autorização', work: 'Conciliando lançamentos' }, // Financeiro
+  'agent-ec15a81f-f992-4ec6-831e-017b66c8e32b': { status: 'working', act: 'Organizando notas' }, // Curador Digital
+  'agent-ce52fe8e-de5d-48de-b30c-114d020777bf': { status: 'idle', act: '', work: 'Verificando a casa' }, // Domus
+  'agent-31ab9ca7-28ff-4aad-9737-f67e9c1c8ba8': { status: 'working', act: 'Respondendo mensagens' }, // WhatsApp
 };
-const startStateOf = (slug) => ({ ...(INITIAL_STATE[slug] || NEUTRAL_START) });
-function fixedAgent(entry) {
-  const { slug, role, deskIndex, p: saved } = entry.profile;
-  const { longSleeve, ...p } = saved;
-  if (longSleeve) p.sleeve = p.shirt;
-  return { id: slug, openbotId: entry.id, name: entry.name, role, home: entry.room, ...startStateOf(slug), p, desk: deskAt(entry.room, deskIndex) };
-}
-const AGENTS = agentRegistryData.filter((e) => e.profile?.slug).map(fixedAgent);
-const byId = Object.fromEntries(AGENTS.map((a) => [a.id, a]));
+const startStateOf = (id) => ({ ...(INITIAL_STATE[id] || NEUTRAL_START) });
+const AGENTS = [];
+const byId = {};
 // Lotação (issue #38): cada sala de espera tem lugares sentados, depois
 // posições em pé e, por fim, um excesso sem limite (agentes ocultos, contados
 // no selo "+N" sobre o último da fila). Nunca falta lugar: nenhum status real
@@ -728,12 +714,40 @@ function shiftInRoom(a, spot) {
   a.sit.g.visible = false; a.stand.g.visible = true; a.stand.g.position.copy(pts[0]);
 }
 
-AGENTS.forEach((a) => {
+// ---------- montagem dos agentes: um único caminho para todos ----------
+// Na abertura da página, cada entrada do cadastro passa por aqui, na ordem do
+// arquivo; depois, a cada poll, as entradas novas que o servidor gravou
+// (cadastro feito pelo modal) passam pelo mesmo caminho (syncAgents()).
+// Mesa: profile.deskIndex. Sem deskIndex válido, ou com a mesa já ocupada, o
+// agente fica de fora por ora (aviso no console) e o próximo poll tenta de
+// novo — o servidor completa o deskIndex que faltar no cadastro.
+const labels = document.getElementById('labels');
+function addAgent(entry) {
+  if (!entry?.id || byId[entry.id]) return null;
+  const home = entry.room, prof = entry.profile || {};
+  const desk = Number.isInteger(prof.deskIndex) ? deskAt(home, prof.deskIndex) : undefined;
+  if (!desk || AGENTS.some((x) => x.desk === desk)) { console.warn(`Issue #62: sem mesa livre para ${entry.id} em "${home}" ainda — tenta no próximo poll.`); return null; }
+  const { longSleeve, ...p } = prof.p || entry.p || generatePalette(entry.id);
+  if (!p.shirt) p.shirt = shirtFallback(entry.id);
+  if (longSleeve) p.sleeve = p.shirt;
+  const a = { id: entry.id, openbotId: entry.id, name: entry.name, role: prof.role || ROOMS[home]?.name || home, home, ...startStateOf(entry.id), p, desk };
   a.sit = sitFigure(a.p); a.stand = standFigure(a.p);
+  // Junta a geometria de mesmo material (ver bake(), mais abaixo).
+  bake(a.sit.g); bake(a.stand.g, new Set([...a.stand.legs, ...a.stand.arms])); [...a.stand.legs, ...a.stand.arms].forEach((l) => bake(l));
   for (const f of [a.sit.g, a.stand.g]) f.traverse((o) => { if (o.isMesh) { o.userData.agent = a; clickables.push(o); } });
+  a.tag = document.createElement('div'); a.tag.className = 'tag';
+  a.tag.innerHTML = '<span class="act"></span><button class="pill"><i class="dot"></i><span></span></button>';
+  a.tag.querySelector('.pill span').textContent = a.name;
+  a.tag.querySelector('.pill').onclick = () => toggleFollow(a);
+  setFollowSelected(a, false);
+  labels.append(a.tag);
   placeSit(a, seatOf(a, a.status));
   if (!agentsRevealed) { a.sit.g.visible = false; a.stand.g.visible = false; }
-});
+  AGENTS.push(a);
+  byId[a.id] = a;
+  return a;
+}
+agentRegistryData.forEach(addAgent);
 // Issue #67: revela todos os agentes na posição já calculada (de exemplo ou
 // real, a que estiver em a.seat nesse momento) — chamado uma única vez, no
 // 1º retorno (sucesso ou falha) de /api/status.
@@ -780,11 +794,6 @@ function bake(node, skip = new Set()) {
   bake(scene, dyn);
   Object.values(walls).forEach((g) => bake(g));
   desks.forEach((D) => bake(D.ch));
-  clickables.length = 0;
-  AGENTS.forEach((a) => {
-    bake(a.sit.g); bake(a.stand.g, new Set([...a.stand.legs, ...a.stand.arms])); [...a.stand.legs, ...a.stand.arms].forEach((l) => bake(l));
-    for (const f of [a.sit.g, a.stand.g]) f.traverse((o) => { if (o.isMesh) { o.userData.agent = a; clickables.push(o); } });
-  });
 }
 function syncDesks() {
   const owned = new Map(AGENTS.map((a) => [a.desk, a]));
@@ -826,11 +835,14 @@ function stepWalk(a, dt) {
   a.stand.arms.forEach((l, i) => (l.rotation.x = -Math.sin(ph + i * Math.PI) * 0.45));
   a.stand.g.position.y = Math.abs(Math.sin(ph)) * 0.04;
 }
-const DEMO = [['devops', 'working'], ['dev', 'waiting', 'Aguardando sua aprovação'], ['qa', 'working'], ['domus', 'working'], ['financeiro', 'working'], ['devops', 'idle'], ['dev', 'working'], ['domus', 'idle'], ['qa', 'waiting', 'Aguardando sua aprovação'], ['financeiro', 'waiting', 'Aguardando sua autorização']];
+// Roteiro do modo demonstração, pelo id do OpenBot (DevOps, Dev, QA, Domus, Financeiro).
+const DEMO_IDS = { devops: 'agent-4a96e6e9-3552-4cab-8453-5da86cde21e7', dev: 'agent-e2936f9f-b8ca-4be5-9da1-46de14e7ab7c', qa: 'agent-161d59e1-ae11-4ddc-9a9c-042fd27f458d', domus: 'agent-ce52fe8e-de5d-48de-b30c-114d020777bf', financeiro: 'agent-c322431d-881c-4950-b992-8638705ab296' };
+const DEMO = [['devops', 'working'], ['dev', 'waiting', 'Aguardando sua aprovação'], ['qa', 'working'], ['domus', 'working'], ['financeiro', 'working'], ['devops', 'idle'], ['dev', 'working'], ['domus', 'idle'], ['qa', 'waiting', 'Aguardando sua aprovação'], ['financeiro', 'waiting', 'Aguardando sua autorização']].map(([k, ...rest]) => [DEMO_IDS[k], ...rest]);
 let demoI = 0;
 function demoStep() {
   const [id, st, act] = DEMO[demoI % DEMO.length]; demoI++;
   const a = byId[id];
+  if (!a) return; // agente do roteiro fora do cadastro
   if (!a.work && st === 'working') a.work = a.act;
   if (a.status === 'working') a.work = a.act;
   moveTo(a, st, st === 'working' ? a.work : act || '');
@@ -988,16 +1000,7 @@ function cutaway() {
 }
 
 // ---------- rótulos sobre as cabeças ----------
-const labels = document.getElementById('labels');
 let filter = 'all';
-AGENTS.forEach((a) => {
-  a.tag = document.createElement('div'); a.tag.className = 'tag';
-  a.tag.innerHTML = '<span class="act"></span><button class="pill"><i class="dot"></i><span></span></button>';
-  a.tag.querySelector('.pill span').textContent = a.name;
-  a.tag.querySelector('.pill').onclick = () => toggleFollow(a);
-  setFollowSelected(a, false);
-  labels.append(a.tag);
-});
 // Selo "+N" (issue #38): agentes além das posições em pé ficam ocultos e são
 // contados aqui, sobre o último da fila. Clicar aproxima a câmera da sala.
 Object.values(POOLS).forEach((P) => {
@@ -1150,64 +1153,24 @@ document.querySelectorAll('[data-filter]').forEach((b) => (b.onclick = () => {
   renderUI();
 }));
 
-// ---------- issue #62 (3ª rodada): agente cadastrado -> agente de verdade na cena ----------
+// ---------- issue #62: cadastro -> agente na cena ----------
 // A paleta (pele/cabelo/estilo/óculos/colarinho/manga) já vem PRONTA e GRAVADA
-// em entry.p (sorteada uma única vez pelo servidor, na criação do cadastro —
-// ver shared/agent-palette.mjs e /registry/assign em server/status-server.mjs)
-// — nunca recalculada aqui, para não mudar a cada reload nem se a lista
-// curada do Design mudar depois (decisão de Hélio). generatePalette() só
-// entra como rede de segurança para um cadastro antigo, sem p gravado ainda.
-// A camisa fica fora disso: nunca é gravada no cadastro (spec de Design),
-// é sempre um fallback transitório (mesma paleta curada HUE_SHIRT da #41),
-// substituído pela cor real do OpenBot assim que applyAvatarColor() rodar.
+// no cadastro (profile.p, sorteada uma única vez pelo servidor na criação —
+// ver shared/agent-palette.mjs e /registry/assign) e nunca é recalculada aqui.
+// generatePalette() só entra como rede de segurança para uma entrada sem p.
+// Sem camisa gravada, shirtFallback() dá uma cor provisória da paleta curada
+// HUE_SHIRT (#41), trocada pela cor real do OpenBot em applyAvatarColor().
 function shirtFallback(seedKey) {
   const hues = Object.values(HUE_SHIRT);
   let h = 0; for (let i = 0; i < seedKey.length; i++) h = (h * 31 + seedKey.charCodeAt(i)) >>> 0;
   return hues[h % hues.length];
 }
-// Primeira mesa livre de verdade na sala escolhida no cadastro (mesma lógica
-// de ocupação de roomFreeInfo, aqui devolvendo o objeto, não a contagem).
-function freeDeskIn(room) {
-  return desks.find((D) => D.room === room && !AGENTS.some((a) => a.desk === D));
-}
-// Agente cadastrado dinamicamente (config/agentes-cadastrados.json, via
-// data.registry) que ainda não está em AGENTS. Entra parado no Lounge (idle);
-// a própria applyRealStatus(), na mesma leva de pollStatus() (chamada depois
-// desta), vai chamar moveTo() se o status real já for outro, reusando a
-// caminhada normal — nenhuma lógica de caminhada específica para dinâmicos.
-// Sala cheia (corrida rara entre o cadastro e este poll): desk fica undefined,
-// o agente entra sem mesa própria (fica só nas filas de espera/lounge) em vez
-// de travar a cena; o próximo poll tenta de novo (id ainda não está em AGENTS).
-// O vínculo com o OpenBot é sempre o id; o nome só aparece na tela.
-function addDynamicAgent(entry) {
-  if (!entry?.id || AGENTS.some((a) => a.openbotId === entry.id)) return;
-  const home = entry.room, desk = freeDeskIn(home);
-  if (!desk) { console.warn(`Issue #62: sem mesa livre em "${home}" para "${entry.name}" ainda — tenta no próximo poll.`); return; }
-  const saved = entry.profile?.p || entry.p || generatePalette(entry.id);
-  const shirt = shirtFallback(entry.id);
-  const p = { shirt, pants: saved.pants, skin: saved.skin, hair: saved.hair, style: saved.style, glasses: saved.glasses, collar: saved.collar };
-  if (saved.longSleeve) p.sleeve = p.shirt;
-  const a = { id: entry.id, openbotId: entry.id, name: entry.name, role: entry.profile?.role || ROOMS[home]?.name || home, home, status: 'idle', act: '', desk, p };
-  a.sit = sitFigure(a.p); a.stand = standFigure(a.p);
-  for (const f of [a.sit.g, a.stand.g]) f.traverse((o) => { if (o.isMesh) { o.userData.agent = a; clickables.push(o); } });
-  a.tag = document.createElement('div'); a.tag.className = 'tag';
-  a.tag.innerHTML = '<span class="act"></span><button class="pill"><i class="dot"></i><span></span></button>';
-  a.tag.querySelector('.pill span').textContent = a.name;
-  a.tag.querySelector('.pill').onclick = () => toggleFollow(a);
-  setFollowSelected(a, false);
-  labels.append(a.tag);
-  placeSit(a, seatOf(a, a.status));
-  AGENTS.push(a);
-  byId[a.id] = a;
-  syncDesks();
-  return a;
-}
-// Chamado a cada pollStatus(), ANTES de applyRealStatus(list) — só assim um
-// agente descoberto agora já recebe o status real (REAL_TO_LOCAL) na mesma
-// leva, já que applyRealStatus() procura por nome em AGENTS.find().
-function syncDynamicAgents(registryEntries) {
+// Chamado a cada pollStatus(), ANTES de applyRealStatus(list): uma entrada
+// nova no cadastro entra pelo mesmo addAgent() da abertura da página e já
+// recebe o status real na mesma leva.
+function syncAgents(registryEntries) {
   if (!Array.isArray(registryEntries)) return;
-  registryEntries.forEach(addDynamicAgent);
+  if (registryEntries.map(addAgent).some(Boolean)) { syncDesks(); renderUI(); }
   registryEntries.forEach(refreshNameAndRole);
 }
 // Nome e cargo vêm do OpenBot (o servidor grava no cadastro a cada sessão).
@@ -1576,7 +1539,7 @@ if (Q.get('demo') === '1') {
     rebalance(poolOfRoom(from.room));
     syncDesks();
   }
-  // Issue #62: cadastro dinâmico de agentes. `data.registryDiff` (server/status-
+  // Issue #62: cadastro de agentes. `data.registryDiff` (server/status-
   // server.mjs) traz agentes reais ainda sem sala cadastrada (`unregistered`) e
   // agentes cadastrados que não existem mais no OpenBot (`missing`). A pergunta
   // é um diálogo do próprio app (decisão de Hélio de 09/12, spec de Design em
@@ -1587,6 +1550,9 @@ if (Q.get('demo') === '1') {
   let registryChecked = false;
   let registrySaving = false;
   const registryDecisions = new Map(); // agentId -> sala (novo) | 'keep'/'remove' (removido)
+  // Salas que o servidor recusou com 409 (lotou entre abrir a janela e salvar):
+  // valem como lotadas até a cena receber o agente novo no próximo poll.
+  const roomsFullByServer = new Set();
   const scrim = el('registry-scrim'), dlg = el('p-registry'), regBody = el('registry-body');
   const regCount = el('registry-count'), regError = el('registry-error');
   const regLater = el('registry-later'), regSave = el('registry-save'), regClose = el('registry-close');
@@ -1605,7 +1571,7 @@ if (Q.get('demo') === '1') {
   };
   function roomFreeInfo(id) {
     const total = desks.filter((D) => D.room === id).length;
-    const free = desks.filter((D) => D.room === id && !AGENTS.some((a) => a.desk === D)).length;
+    const free = roomsFullByServer.has(id) ? 0 : desks.filter((D) => D.room === id && !AGENTS.some((a) => a.desk === D)).length;
     return { total, free };
   }
   // Issue #62 (decisão de Hélio, 09/12, comentário na issue): o seletor de
@@ -1708,6 +1674,7 @@ if (Q.get('demo') === '1') {
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
   }
   function openRegistryModal() {
+    if (dlg.hidden) roomsFullByServer.clear(); // janela nova: ocupação volta a vir da cena
     renderRegistryBody();
     if (!dlg.hidden) return;
     scrim.hidden = false; dlg.hidden = false;
@@ -1739,6 +1706,12 @@ if (Q.get('demo') === '1') {
       try {
         if (newAgent) {
           const r = await fetch(new URL('api/registry/assign', document.baseURI), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ agentId: id, name: newAgent.name, room: value }) });
+          if (r.status === 409) {
+            roomsFullByServer.add(value);
+            registryDecisions.delete(id); // a escolha some e o chip volta desativado como "lotado"
+            results.push({ id, ok: false, full: true, room: value });
+            continue;
+          }
           if (!r.ok) throw new Error();
           results.push({ id, ok: true, kind: 'assign', room: value, name: newAgent.name });
         } else if (value === 'remove') {
@@ -1758,6 +1731,10 @@ if (Q.get('demo') === '1') {
       registryDiff.unregistered = registryDiff.unregistered.filter((a) => a.id !== r.id);
       registryDiff.missing = registryDiff.missing.filter((a) => a.id !== r.id);
     });
+    const fullRooms = [...new Set(failed.filter((r) => r.full).map((r) => ROOMS[r.room].name))];
+    regError.textContent = fullRooms.length
+      ? `${fullRooms.join(', ')} lotou enquanto a janela estava aberta. Escolha outra sala.`
+      : 'Não consegui salvar. Suas escolhas continuam aqui.';
     regError.hidden = !failed.length;
     if (!failed.length && registryTotalCount() === 0) closeRegistryModal();
     else { renderRegistryBody(); updateRegistryBanner(); }
@@ -1808,7 +1785,7 @@ if (Q.get('demo') === '1') {
       if (res.ok) {
         const data = await res.json();
         if (Array.isArray(data.agents) && data.agents.length) {
-          syncDynamicAgents(data.registry);
+          syncAgents(data.registry);
           applyRealStatus(data.agents);
           if (!registryChecked) { registryChecked = true; initRegistry(data.registryDiff); }
         }
@@ -1937,7 +1914,7 @@ overview(0);
 if (Q.get('focus')) focusRoom(Q.get('focus'), 0);
 if (Q.get('chat')) { openChat(byId[Q.get('chat')], false, true); if (Q.get('chatmin')) minimize('p-chat'); focusAgent(byId[Q.get('chat')]); if (tw) { stepTween(tw.t0 + tw.ms); } }
 if (Q.get('walk')) { const [id, st] = Q.get('walk').split(':'); const a = byId[id]; moveTo(a, st, st === 'working' ? a.work || a.act : 'Aguardando sua aprovação'); const t = +(Q.get('t') || 2.5); for (let i = 0; i < t * 30; i++) a.walk && stepWalk(a, 1 / 30); }
-window.__office = { renderer, scene, camera, controls, AGENTS, POOLS, moveTo, focusRoom, overview, openChat, rotate, setMode: (m) => { mode = m; applyMode(); overview(0); }, get tw() { return tw; }, get followedAgent() { return followedAgent; } };
+window.__office = { renderer, scene, camera, controls, AGENTS, POOLS, desksIn: (room) => desks.filter((D) => D.room === room).length, moveTo, focusRoom, overview, openChat, rotate, setMode: (m) => { mode = m; applyMode(); overview(0); }, get tw() { return tw; }, get followedAgent() { return followedAgent; } };
 
 let last = 0, prev = performance.now();
 renderer.setAnimationLoop((now) => {

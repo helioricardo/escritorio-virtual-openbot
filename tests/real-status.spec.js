@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { mockStatus, mockStatusDynamic } from './fixtures/status.mjs';
+import { mockStatus, mockStatusLive } from './fixtures/status.mjs';
 
 // A caminhada entre salas distantes (ex.: Tech Team -> Lounge) leva bem mais
 // que o timeout padrão de teste em tempo real de simulação. Sob contenção de
@@ -40,7 +40,7 @@ test('"ready" e "stopped/unknown" (sem tarefa) mandam o agente para o Lounge', {
 });
 
 test('mudar de "working" para "queued" tira o agente da mesa e manda para a Sala do Hélio', { tag: '@realtime' }, async ({ page }) => {
-  const setStatus = await mockStatusDynamic(page, { Dev: 'working' });
+  const setStatus = await mockStatusLive(page, { Dev: 'working' });
   await page.goto('/');
   await expect.poll(() => page.evaluate(() => window.__office.AGENTS.find((x) => x.name === 'Dev').status)).toBe('working');
   setStatus({ Dev: 'queued' });
@@ -106,7 +106,7 @@ test('na carga inicial, um balde de status real diferente do exemplo posiciona d
 });
 
 test('depois da carga inicial, uma troca real de status volta a andar normalmente', { tag: '@realtime' }, async ({ page }) => {
-  const setStatus = await mockStatusDynamic(page, { Dev: 'working' });
+  const setStatus = await mockStatusLive(page, { Dev: 'working' });
   await page.goto('/');
   await expect.poll(() => page.evaluate(() => window.__office.AGENTS.find((a) => a.name === 'Dev').status)).toBe('working');
   setStatus({ Dev: 'queued' });

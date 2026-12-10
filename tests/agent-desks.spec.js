@@ -1,10 +1,10 @@
 import { test, expect } from '@playwright/test';
 import { mockStatus } from './fixtures/status.mjs';
+import { ID } from './fixtures/agent-ids.mjs';
 
-// Issue #62 (5ª rodada): a mesa dos 9 agentes fixos passou a ser atribuída
-// via deskIndex lido de config/agentes-cadastrados.json (ver fixedDeskIndex()/
-// deskAt() em src/main.js), em vez do antigo D_[id] = desk(...) amarrado
-// direto no código. Este teste garante que a posição de assento de cada um
+// Issue #62: a mesa de cada agente vem do deskIndex gravado em
+// config/agentes-cadastrados.json (deskAt() em src/main.js), em vez do antigo
+// D_[id] = desk(...) amarrado direto no código. Este teste garante que a posição de assento de cada um
 // continua EXATAMENTE a mesma de antes da mudança (mesmos x/z/r usados pelos
 // desk() originais), comparando com o cálculo independente de W(x, z, r, 0, 0.62).
 const W = (x, z, r) => ({ x: x + 0.62 * Math.sin(r), z: z + 0.62 * Math.cos(r) });
@@ -22,14 +22,14 @@ const EXPECTED = {
   whatsapp: W(10.0, 0.78, Math.PI),
 };
 
-test('mesa dos 9 fixos (lida de agentes-cadastrados.json) continua na posição exata de antes', async ({ page }) => {
+test('mesa dos 10 agentes (lida de agentes-cadastrados.json) continua na posição exata de antes', async ({ page }) => {
   await mockStatus(page, {}, {});
   await page.goto('/');
 
-  const actual = await page.evaluate((ids) => Object.fromEntries(ids.map((id) => {
+  const actual = await page.evaluate((ids) => Object.fromEntries(ids.map(([k, id]) => {
     const a = window.__office.AGENTS.find((x) => x.id === id);
-    return [id, { x: a.desk.seat.pos.x, z: a.desk.seat.pos.z }];
-  })), Object.keys(EXPECTED));
+    return [k, { x: a.desk.seat.pos.x, z: a.desk.seat.pos.z }];
+  })), Object.keys(EXPECTED).map((k) => [k, ID[k]]));
 
   for (const id of Object.keys(EXPECTED)) {
     expect(actual[id].x, `${id}.x`).toBeCloseTo(EXPECTED[id].x, 5);
@@ -38,7 +38,7 @@ test('mesa dos 9 fixos (lida de agentes-cadastrados.json) continua na posição 
 });
 
 // Issue #62 (6ª rodada): paleta (com a camisa padrão, agora em profile.p.shirt),
-// itens e rota (profile.items/profile.via) dos fixos passaram para o cadastro.
+// itens e rota (profile.items/profile.via) dos agentes passaram para o cadastro.
 // Os valores abaixo são os literais que estavam hardcoded em src/main.js antes
 // da mudança — a cena tem de continuar exatamente igual.
 const ORIGINAL_P = {
@@ -69,13 +69,13 @@ const ORIGINAL_VIA = {
   whatsapp: backRow(14.4)(10.0, 0.78, Math.PI),
 };
 
-test('paleta (com camisa padrão) e rota dos fixos, lidas do cadastro, iguais às de antes', async ({ page }) => {
+test('paleta (com camisa padrão) e rota dos agentes, lidas do cadastro, iguais às de antes', async ({ page }) => {
   await mockStatus(page, {}, {});
   await page.goto('/?demo=1');
-  const live = await page.evaluate((ids) => Object.fromEntries(ids.map((id) => {
+  const live = await page.evaluate((ids) => Object.fromEntries(ids.map(([k, id]) => {
     const a = window.__office.AGENTS.find((x) => x.id === id);
-    return [id, { p: { ...a.p }, via: a.desk.seat.via }];
-  })), Object.keys(ORIGINAL_P));
+    return [k, { p: { ...a.p }, via: a.desk.seat.via }];
+  })), Object.keys(ORIGINAL_P).map((k) => [k, ID[k]]));
   for (const id of Object.keys(ORIGINAL_P)) {
     expect(live[id].p, `${id}.p`).toEqual(ORIGINAL_P[id]);
     expect(live[id].via.length, `${id}.via`).toBe(ORIGINAL_VIA[id].length);
@@ -84,4 +84,24 @@ test('paleta (com camisa padrão) e rota dos fixos, lidas do cadastro, iguais à
       expect(z, `${id}.via[${i}].z`).toBeCloseTo(ORIGINAL_VIA[id][i][1], 5);
     });
   }
+});
+
+// Issue #62: shared/agent-registry.mjs (DESK_COUNT) é o que o servidor usa
+// para dar a primeira mesa livre a um agente novo; tem de bater com a cena.
+test('DESK_COUNT do servidor bate com as mesas da cena', async ({ page }) => {
+  const { DESK_COUNT } = await import('../shared/agent-registry.mjs');
+  await mockStatus(page, {}, {});
+  await page.goto('/?demo=1');
+  await page.waitForFunction(() => window.__office?.AGENTS?.length);
+  const counts = await page.evaluate((rooms) => Object.fromEntries(rooms.map((r) => [r, window.__office.desksIn(r)])), Object.keys(DESK_COUNT));
+  expect(counts).toEqual(DESK_COUNT);
+});
+
+// ?walk= usa o id do OpenBot (não há mais apelido interno).
+test('?walk=<id do OpenBot>:waiting põe o agente a caminho da sala de espera', async ({ page }) => {
+  await mockStatus(page, {}, {});
+  await page.goto(`/?demo=1&walk=${ID.dev}:waiting&t=0.5`);
+  await page.waitForFunction(() => window.__office?.AGENTS?.length);
+  const a = await page.evaluate((id) => { const x = window.__office.AGENTS.find((y) => y.id === id); return { status: x.status, to: x.walk?.to.room ?? x.seat.room }; }, ID.dev);
+  expect(a).toEqual({ status: 'waiting', to: 'helio' });
 });

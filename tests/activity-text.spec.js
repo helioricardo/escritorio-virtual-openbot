@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { mockStatus, mockStatusDynamic } from './fixtures/status.mjs';
+import { mockStatus, mockStatusLive } from './fixtures/status.mjs';
 
 // Issue #22: frase real de atividade ("ativo" = último commentary; "aguardando"
 // = pergunta pendente), visível direto no rodapé e só com mouseover/clique na
@@ -88,7 +88,7 @@ test('clicar no card do rodapé abre o popup com o texto completo (não truncado
 
 test('issue #55: enquanto o agente está "a caminho" (a.walk), o ícone segue o gradiente de frescor, não a cor fixa de "a caminho"', async ({ page }) => {
   const now = new Date().toISOString();
-  const setStatus = await mockStatusDynamic(page, { Dev: 'working' }, { Dev: { activityAt: now } });
+  const setStatus = await mockStatusLive(page, { Dev: 'working' }, { Dev: { activityAt: now } });
   await page.goto('/');
   await expect.poll(() => page.evaluate(() => window.__office.AGENTS.find((x) => x.name === 'Dev').status)).toBe('working');
   setStatus({ Dev: 'queued' }, { Dev: { activityAt: now } }); // muda de balde: sai andando pra Sala do Hélio

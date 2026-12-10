@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { readAgentRegistry, writeAgentRegistry, diffAgentRegistry, syncRegistryFromOpenBot, ROOMS } from './agent-registry.mjs';
+import { readAgentRegistry, writeAgentRegistry, diffAgentRegistry, syncRegistryFromOpenBot, firstFreeDeskIndex, fillMissingDeskIndexes, DESK_COUNT, ROOMS } from './agent-registry.mjs';
+import { generatePalette, generateDistinctPalette, sameLook } from './agent-palette.mjs';
 
 function withTmpDir(fn) {
   const dir = mkdtempSync(join(tmpdir(), 'agent-registry-'));
@@ -100,7 +101,7 @@ test('writeAgentRegistry grava a lista simples e descarta o _help de um arquivo 
 // o servidor grava no cadastro só quando algo mudou.
 test('syncRegistryFromOpenBot atualiza name e profile.role pelo id do OpenBot', () => {
   const registry = [
-    { id: 'agent-1', name: 'WhatsApp Orchestrator', room: 'cowork', profile: { slug: 'whatsapp', role: 'Coworking', p: { shirt: '#2f9e63' } } },
+    { id: 'agent-1', name: 'WhatsApp Orchestrator', room: 'cowork', profile: { role: 'Coworking', p: { shirt: '#2f9e63' } } },
     { id: 'agent-2', name: 'Bot', room: 'bot' },
   ];
   const live = [
@@ -110,7 +111,7 @@ test('syncRegistryFromOpenBot atualiza name e profile.role pelo id do OpenBot', 
   const { entries, changed } = syncRegistryFromOpenBot(registry, live);
   assert.equal(changed, true);
   assert.deepEqual(entries, [
-    { id: 'agent-1', name: 'WhatsApp', room: 'cowork', profile: { slug: 'whatsapp', role: 'Especialista no WhatsApp', p: { shirt: '#2f9e63' } } },
+    { id: 'agent-1', name: 'WhatsApp', room: 'cowork', profile: { role: 'Especialista no WhatsApp', p: { shirt: '#2f9e63' } } },
     { id: 'agent-2', name: 'Bot', room: 'bot', profile: { role: 'Chefe de Gabinete Digital' } },
   ]);
   assert.equal(registry[0].name, 'WhatsApp Orchestrator', 'não muta a lista recebida');
@@ -125,4 +126,63 @@ test('syncRegistryFromOpenBot mantém o gravado sem title, sem agente vivo ou co
   const { entries, changed } = syncRegistryFromOpenBot(registry, live);
   assert.equal(changed, false);
   assert.deepEqual(entries, registry);
+});
+
+test('firstFreeDeskIndex devolve a menor mesa livre da sala, ou -1 se lotada', () => {
+  const entries = [
+    { id: 'a', room: 'cowork', profile: { deskIndex: 0 } },
+    { id: 'b', room: 'cowork', profile: { deskIndex: 1 } },
+    { id: 'c', room: 'tech', profile: { deskIndex: 2 } },
+    { id: 'bot', room: 'bot', profile: { deskIndex: 0 } },
+  ];
+  assert.equal(firstFreeDeskIndex(entries, 'cowork'), 2);
+  assert.equal(firstFreeDeskIndex(entries, 'cowork', 'a'), 0, 'a própria entrada não conta como ocupante');
+  assert.equal(firstFreeDeskIndex(entries, 'bot'), -1);
+  assert.equal(firstFreeDeskIndex(entries, 'lounge'), -1, 'sala sem mesa');
+  assert.equal(DESK_COUNT.cowork, 10);
+});
+
+test('fillMissingDeskIndexes completa só quem não tem deskIndex, sem repetir mesa', () => {
+  const entries = [
+    { id: 'a', room: 'tech' },
+    { id: 'b', room: 'tech', profile: { deskIndex: 0 } },
+    { id: 'c', room: 'tech', profile: { role: 'X' } },
+  ];
+  const { entries: out, changed } = fillMissingDeskIndexes(entries);
+  assert.equal(changed, true);
+  assert.deepEqual(out.map((e) => e.profile.deskIndex), [1, 0, 2]);
+  assert.equal(out[2].profile.role, 'X');
+  assert.equal(fillMissingDeskIndexes(out).changed, false);
+});
+
+// Regra anti-repetição (shared/agent-palette.mjs).
+test('generateDistinctPalette usa o hash de sempre quando não há colisão', () => {
+  const r = generateDistinctPalette('agent-novo', []);
+  assert.deepEqual(r, { p: generatePalette('agent-novo'), tries: 1, unique: true });
+});
+
+test('generateDistinctPalette com colisão forçada tenta com sal até achar uma aparência livre', () => {
+  const taken = [generatePalette('agent-novo'), generatePalette('agent-novo#1')];
+  const r = generateDistinctPalette('agent-novo', taken);
+  assert.equal(r.unique, true);
+  assert.ok(r.tries >= 2);
+  assert.ok(taken.every((t) => !sameLook(r.p, t)));
+  assert.deepEqual(r.p, generatePalette(`agent-novo#${r.tries - 1}`));
+});
+
+test('generateDistinctPalette sem nenhuma aparência livre aceita a última e avisa (unique=false)', () => {
+  const one = { pants: ['#111111'], skinLight: ['#f0cfae'], skinDark: [], hairLight: [], hairDark: ['#151515'], style: ['short'], collar: ['#ffffff'] };
+  const taken = [{ pants: '#111111', skin: '#f0cfae', hair: '#151515', style: 'short', collar: '#ffffff' }, { pants: '#111111', skin: '#f0cfae', hair: '#151515', style: 'short' }];
+  const r = generateDistinctPalette('agent-novo', taken, { maxTries: 5, options: one });
+  assert.equal(r.unique, false);
+  assert.equal(r.tries, 5);
+  assert.deepEqual(r.p, generatePalette('agent-novo#4', one));
+});
+
+test('sameLook compara calça, pele, cabelo, estilo e gola; camisa só quando os dois têm', () => {
+  const base = { pants: '#1', skin: '#2', hair: '#3', style: 'short', collar: '#4' };
+  assert.equal(sameLook(base, { ...base, glasses: true }), true);
+  assert.equal(sameLook({ ...base, shirt: '#a' }, base), true);
+  assert.equal(sameLook({ ...base, shirt: '#a' }, { ...base, shirt: '#b' }), false);
+  assert.equal(sameLook(base, { ...base, collar: undefined }), false);
 });

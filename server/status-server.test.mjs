@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { readFileSync } from 'node:fs';
 import { computeStatuses, createStatusServer, readAgentMessages } from './status-server.mjs';
+import { generatePalette, sameLook } from '../shared/agent-palette.mjs';
 
 function buildChatFixtureDb(dbPath) {
   const db = new Database(dbPath);
@@ -368,7 +369,7 @@ test('lê segredo de arquivo quando configurado por relaySecretFile', async () =
   }
 });
 
-// Issue #62: cadastro dinâmico agente↔sala. O fixture (buildChatFixtureDb)
+// Issue #62: cadastro agente↔sala. O fixture (buildChatFixtureDb)
 // tem agent-dev-1 ("Dev") e agent-wpp-1 ("WhatsApp Orchestrator") — o
 // registro inicial abaixo só cadastra o primeiro, deixando o segundo como
 // "agente novo" e um terceiro id fictício como "cadastrado mas removido".
@@ -386,8 +387,8 @@ async function withRegistry(initialEntries, fn) {
 test('GET /status relata agente novo (sem cadastro) e agente removido (cadastrado, ausente do banco)', async () => {
   await withRegistry(
     [
-      { id: 'agent-dev-1', name: 'Dev', room: 'tech' },
-      { id: 'agent-fantasma', name: 'Fantasma', room: 'tech' },
+      { id: 'agent-dev-1', name: 'Dev', room: 'tech', profile: { deskIndex: 0 } },
+      { id: 'agent-fantasma', name: 'Fantasma', room: 'tech', profile: { deskIndex: 1 } },
     ],
     async ({ url }) => {
       const res = await fetch(`${url}/status`);
@@ -399,7 +400,7 @@ test('GET /status relata agente novo (sem cadastro) e agente removido (cadastrad
 });
 
 test('POST /registry/assign cadastra o agente novo na sala escolhida e some do diff', async () => {
-  await withRegistry([{ id: 'agent-dev-1', name: 'Dev', room: 'tech' }], async ({ url, registryPath }) => {
+  await withRegistry([{ id: 'agent-dev-1', name: 'Dev', room: 'tech', profile: { deskIndex: 0 } }], async ({ url, registryPath }) => {
     const res = await fetch(`${url}/registry/assign`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -411,14 +412,15 @@ test('POST /registry/assign cadastra o agente novo na sala escolhida e some do d
 
     const onDisk = JSON.parse(readFileSync(registryPath, 'utf8'));
     assert.equal(onDisk.length, 2);
-    assert.deepEqual(onDisk[0], { id: 'agent-dev-1', name: 'Dev', room: 'tech' });
+    assert.deepEqual(onDisk[0], { id: 'agent-dev-1', name: 'Dev', room: 'tech', profile: { deskIndex: 0 } });
     assert.equal(onDisk[1].id, 'agent-wpp-1');
+    assert.equal(onDisk[1].profile.deskIndex, 0, 'Coworking vazio: primeira mesa');
     assert.equal(onDisk[1].name, 'WhatsApp Orchestrator');
     assert.equal(onDisk[1].room, 'cowork');
     // Issue #62 (3ª rodada): a paleta visual sorteada (p) é gravada no cadastro
     // na criação e nunca mais muda — sem "shirt" (camisa continua vindo da
     // cor real capturada no OpenBot, issue #41). 6ª rodada: característica
-    // fica em `profile` (mesmo esquema dos 9 fixos), não solta na entrada.
+    // fica em `profile`, não solta na entrada.
     const p = onDisk[1].profile?.p;
     assert.ok(p, 'paleta (profile.p) deve ser gravada no cadastro na criação');
     assert.equal(onDisk[1].p, undefined);
@@ -477,8 +479,8 @@ test('POST /registry/assign não copia status antigo para o cadastro (status nã
 test('agente renomeado no OpenBot: /status casa pelo id e grava name e cargo no cadastro', async () => {
   await withRegistry(
     [
-      { id: 'agent-dev-1', name: 'Dev Antigo', room: 'tech' },
-      { id: 'agent-wpp-1', name: 'Nome Antigo', room: 'cowork', profile: { slug: 'whatsapp', role: 'Coworking', p: { shirt: '#2f9e63' } } },
+      { id: 'agent-dev-1', name: 'Dev Antigo', room: 'tech', profile: { deskIndex: 0 } },
+      { id: 'agent-wpp-1', name: 'Nome Antigo', room: 'cowork', profile: { role: 'Coworking', deskIndex: 2, p: { shirt: '#2f9e63' } } },
     ],
     async ({ url, registryPath }) => {
       const body = await (await fetch(`${url}/status`)).json();
@@ -495,8 +497,8 @@ test('agente renomeado no OpenBot: /status casa pelo id e grava name e cargo no 
       assert.equal(renamed.avatarColor, '#123456');
       assert.deepEqual(body.registryDiff.unregistered, []);
       const onDisk = JSON.parse(readFileSync(registryPath, 'utf8'));
-      assert.deepEqual(onDisk[1], { id: 'agent-wpp-1', name: 'WhatsApp Orchestrator', room: 'cowork', profile: { slug: 'whatsapp', role: 'Orquestrador de WhatsApp', p: { shirt: '#2f9e63' } } });
-      assert.deepEqual(onDisk[0], { id: 'agent-dev-1', name: 'Dev', room: 'tech' }, 'sem title no OpenBot: só o nome muda');
+      assert.deepEqual(onDisk[1], { id: 'agent-wpp-1', name: 'WhatsApp Orchestrator', room: 'cowork', profile: { role: 'Orquestrador de WhatsApp', deskIndex: 2, p: { shirt: '#2f9e63' } } });
+      assert.deepEqual(onDisk[0], { id: 'agent-dev-1', name: 'Dev', room: 'tech', profile: { deskIndex: 0 } }, 'sem title no OpenBot: só o nome muda');
       const history = await fetch(`${url}/agents/agent-wpp-1/messages`);
       assert.equal(history.status, 200);
     },
@@ -517,8 +519,8 @@ test('POST /registry/assign rejeita sala fora das 6 salas da cena', async () => 
 test('POST /registry/remove confirma a remoção de um agente que não existe mais no OpenBot', async () => {
   await withRegistry(
     [
-      { id: 'agent-dev-1', name: 'Dev', room: 'tech' },
-      { id: 'agent-fantasma', name: 'Fantasma', room: 'tech' },
+      { id: 'agent-dev-1', name: 'Dev', room: 'tech', profile: { deskIndex: 0 } },
+      { id: 'agent-fantasma', name: 'Fantasma', room: 'tech', profile: { deskIndex: 1 } },
     ],
     async ({ url, registryPath }) => {
       const res = await fetch(`${url}/registry/remove`, {
@@ -531,7 +533,82 @@ test('POST /registry/remove confirma a remoção de um agente que não existe ma
       assert.deepEqual(body.registryDiff.missing, []);
 
       const onDisk = JSON.parse(readFileSync(registryPath, 'utf8'));
-      assert.deepEqual(onDisk, [{ id: 'agent-dev-1', name: 'Dev', room: 'tech' }]);
+      assert.deepEqual(onDisk, [{ id: 'agent-dev-1', name: 'Dev', room: 'tech', profile: { deskIndex: 0 } }]);
+    },
+  );
+});
+
+const assign = (url, body) => fetch(`${url}/registry/assign`, {
+  method: 'POST',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify(body),
+});
+
+test('POST /registry/assign grava a primeira mesa livre da sala como deskIndex', async () => {
+  await withRegistry(
+    [
+      { id: 'agent-a', name: 'A', room: 'cowork', profile: { deskIndex: 0 } },
+      { id: 'agent-b', name: 'B', room: 'cowork', profile: { deskIndex: 2 } },
+    ],
+    async ({ url, registryPath }) => {
+      assert.equal((await assign(url, { agentId: 'agent-wpp-1', name: 'WhatsApp Orchestrator', room: 'cowork' })).status, 200);
+      const entry = JSON.parse(readFileSync(registryPath, 'utf8')).find((e) => e.id === 'agent-wpp-1');
+      assert.equal(entry.profile.deskIndex, 1);
+    },
+  );
+});
+
+test('POST /registry/assign recusa sala sem mesa livre e não grava nada', async () => {
+  const initial = [{ id: 'agent-bot', name: 'Bot', room: 'bot', profile: { deskIndex: 0 } }];
+  await withRegistry(initial, async ({ url, registryPath }) => {
+    const res = await assign(url, { agentId: 'agent-wpp-1', name: 'WhatsApp Orchestrator', room: 'bot' });
+    assert.equal(res.status, 409);
+    assert.deepEqual(JSON.parse(readFileSync(registryPath, 'utf8')), initial);
+  });
+});
+
+test('POST /registry/assign: mesma sala mantém a mesa; outra sala ganha mesa nova sem itens e rota da antiga', async () => {
+  await withRegistry(
+    [{ id: 'agent-wpp-1', name: 'WhatsApp Orchestrator', room: 'cowork', profile: { role: 'Especialista', deskIndex: 4, items: ['mug'], via: 'cowork', p: { pants: '#2c2838' } } }],
+    async ({ url, registryPath }) => {
+      await assign(url, { agentId: 'agent-wpp-1', name: 'WhatsApp Orchestrator', room: 'cowork' });
+      let entry = JSON.parse(readFileSync(registryPath, 'utf8'))[0];
+      const { role: _r1, ...same } = entry.profile; // cargo vem do OpenBot (title)
+      assert.deepEqual(same, { deskIndex: 4, items: ['mug'], via: 'cowork', p: { pants: '#2c2838' } });
+      await assign(url, { agentId: 'agent-wpp-1', name: 'WhatsApp Orchestrator', room: 'areas' });
+      entry = JSON.parse(readFileSync(registryPath, 'utf8'))[0];
+      assert.equal(entry.room, 'areas');
+      const { role: _r2, ...moved } = entry.profile;
+      assert.deepEqual(moved, { deskIndex: 0, p: { pants: '#2c2838' } });
+    },
+  );
+});
+
+test('GET /status completa o deskIndex que falta numa entrada antiga do cadastro', async () => {
+  await withRegistry(
+    [
+      { id: 'agent-dev-1', name: 'Dev', room: 'tech', profile: { deskIndex: 0 } },
+      { id: 'agent-wpp-1', name: 'WhatsApp Orchestrator', room: 'tech' },
+    ],
+    async ({ url, registryPath }) => {
+      const body = await (await fetch(`${url}/status`)).json();
+      assert.equal(body.registry[1].profile.deskIndex, 1);
+      assert.equal(JSON.parse(readFileSync(registryPath, 'utf8'))[1].profile.deskIndex, 1);
+    },
+  );
+});
+
+// Colisão forçada: o agente já cadastrado tem exatamente a aparência que o
+// hash determinístico daria ao novo agente. O novo tem de sair diferente.
+test('POST /registry/assign evita a aparência de um agente já cadastrado (colisão forçada)', async () => {
+  const clash = generatePalette('agent-wpp-1');
+  await withRegistry(
+    [{ id: 'agent-x', name: 'X', room: 'tech', profile: { deskIndex: 0, p: { shirt: '#123456', ...clash } } }],
+    async ({ url, registryPath }) => {
+      assert.equal((await assign(url, { agentId: 'agent-wpp-1', name: 'WhatsApp Orchestrator', room: 'cowork' })).status, 200);
+      const p = JSON.parse(readFileSync(registryPath, 'utf8')).find((e) => e.id === 'agent-wpp-1').profile.p;
+      assert.equal(sameLook(p, clash), false);
+      assert.deepEqual(p, JSON.parse(JSON.stringify(generatePalette('agent-wpp-1#1'))));
     },
   );
 });

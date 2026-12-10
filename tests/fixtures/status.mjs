@@ -9,9 +9,9 @@ import { OFFICE_AGENTS } from '../../server/status-server.mjs';
 // registry.mjs) para exercitar o diálogo de cadastro sem depender do arquivo
 // real nem do openbot.db.
 export function statusPayload(overrides = {}, extra = {}, registryDiff = { unregistered: [], missing: [] }, registry = []) {
-  // Agentes dinâmicos (registry) que ainda não estão no cadastro fixo também
-  // entram em `agents`, como no servidor real (que monta a lista a partir de
-  // TODO o cadastro). O vínculo é sempre o id; overrides/extra ficam por nome
+  // Entradas extras do cadastro (registry: agentes cadastrados depois da
+  // abertura da página) também entram em `agents`, como no servidor real (que
+  // monta a lista a partir de TODO o cadastro). O vínculo é sempre o id; overrides/extra ficam por nome
   // só por conveniência dos testes.
   const office = [...OFFICE_AGENTS, ...registry.filter((r) => !OFFICE_AGENTS.some((o) => o.id === r.id))];
   return {
@@ -26,8 +26,8 @@ export function statusPayload(overrides = {}, extra = {}, registryDiff = { unreg
       activityText: extra[name]?.activityText ?? null,
       activityAt: extra[name]?.activityAt ?? null,
     })),
-    // Issue #62 (2ª rodada): cadastros reais (id/name/room), para a UI montar
-    // avatar + mesa de agentes dinâmicos — vazio por padrão (só os 9 fixos).
+    // Issue #62: entradas do cadastro além das do arquivo, para a UI montar
+    // avatar + mesa de um agente novo — vazio por padrão.
     registry,
     registryDiff,
   };
@@ -40,7 +40,7 @@ export async function mockStatus(page, overrides = {}, extra = {}, registryDiff,
 // Like mockStatus, but returns a setter so a test can change what the next
 // poll(s) return, to exercise desk <-> waiting room <-> lounge transitions
 // without waiting on the real bridge.
-export async function mockStatusDynamic(page, initialOverrides = {}, initialExtra = {}, initialRegistry = []) {
+export async function mockStatusLive(page, initialOverrides = {}, initialExtra = {}, initialRegistry = []) {
   let current = initialOverrides, currentExtra = initialExtra, currentRegistry = initialRegistry;
   await page.route('**/api/status', (route) => route.fulfill({ json: statusPayload(current, currentExtra, undefined, currentRegistry) }));
   return (overrides, extra, registry) => {

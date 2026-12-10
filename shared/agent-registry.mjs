@@ -3,6 +3,33 @@ import { readFileSync, writeFileSync, renameSync } from 'node:fs';
 // As 6 salas da cena (src/main.js, const ROOMS) — a mesma enumeração usada
 // aqui para validar a sala escolhida por Hélio ao cadastrar um agente novo.
 export const ROOMS = ['helio', 'bot', 'lounge', 'tech', 'areas', 'cowork'];
+// Quantas mesas de trabalho cada sala tem na cena (src/main.js, chamadas de
+// desk()); o teste tests/registry-desks.spec.js confere que bate com a cena.
+// Sala do Hélio e Lounge não têm mesa (são lugares de espera/descanso).
+export const DESK_COUNT = { helio: 0, bot: 1, lounge: 0, tech: 5, areas: 6, cowork: 10 };
+
+// Primeira mesa livre da sala (menor deskIndex que nenhuma outra entrada da
+// mesma sala usa). -1 quando a sala está lotada.
+export function firstFreeDeskIndex(entries, room, exceptId) {
+  const used = new Set(entries.filter((e) => e.id !== exceptId && e.room === room).map((e) => e.profile?.deskIndex));
+  for (let i = 0; i < (DESK_COUNT[room] || 0); i++) if (!used.has(i)) return i;
+  return -1;
+}
+
+// Toda entrada precisa de profile.deskIndex. Uma entrada antiga sem ele
+// recebe a primeira mesa livre da sala; `changed` diz se vale regravar.
+export function fillMissingDeskIndexes(registryEntries) {
+  let changed = false;
+  const entries = [];
+  for (const entry of registryEntries) {
+    if (Number.isInteger(entry.profile?.deskIndex)) { entries.push(entry); continue; }
+    const deskIndex = firstFreeDeskIndex([...entries, ...registryEntries.filter((e) => Number.isInteger(e.profile?.deskIndex))], entry.room, entry.id);
+    if (deskIndex < 0) { entries.push(entry); continue; }
+    changed = true;
+    entries.push({ ...entry, profile: { ...entry.profile, deskIndex } });
+  }
+  return { entries, changed };
+}
 
 // Issue #62: cadastro agente↔sala versionado no repositório, lido por ambos
 // status-server.mjs (para computeStatuses) e relay.mjs (para a allowlist),

@@ -126,3 +126,29 @@ test('"Decidir depois" fecha sem gravar e mostra a faixa de pendência (fora do 
   await expect(dialog).toBeVisible();
   await expect(banner).toBeHidden();
 });
+
+test('sala lotou entre abrir e salvar (409): mensagem clara, chip vira "lotado" e a janela continua usável', async ({ page }) => {
+  await mockStatus(page, {}, {}, { unregistered: [NEW_AGENT], missing: [] });
+  let calls = 0;
+  await page.route('**/api/registry/assign', async (route) => {
+    calls++;
+    await route.fulfill({ status: 409, json: { error: 'sala lotada' } });
+  });
+  await page.goto('/');
+
+  const dialog = page.locator('#p-registry');
+  await expect(dialog).toBeVisible();
+  await dialog.locator('input[type=radio][value=cowork]').check();
+  await dialog.locator('#registry-save').click();
+
+  await expect.poll(() => calls).toBe(1);
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator('#registry-error')).toBeVisible();
+  await expect(dialog.locator('#registry-error')).toContainText('Coworking lotou enquanto a janela estava aberta. Escolha outra sala.');
+  await expect(dialog.locator('input[type=radio][value=cowork]')).toBeDisabled();
+  await expect(dialog.locator('input[type=radio][value=cowork]')).not.toBeChecked();
+  await expect(dialog.locator('#registry-save')).toBeDisabled();
+  // As outras salas continuam escolhíveis.
+  await dialog.locator('input[type=radio][value=areas]').check();
+  await expect(dialog.locator('#registry-save')).toBeEnabled();
+});

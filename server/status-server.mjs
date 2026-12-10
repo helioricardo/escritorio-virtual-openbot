@@ -3,8 +3,8 @@ import { readFileSync } from 'node:fs';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import Database from 'better-sqlite3';
-import { readAgentRegistry, writeAgentRegistry, diffAgentRegistry, syncRegistryFromOpenBot, ROOMS } from '../shared/agent-registry.mjs';
-import { generatePalette } from '../shared/agent-palette.mjs';
+import { readAgentRegistry, writeAgentRegistry, diffAgentRegistry, syncRegistryFromOpenBot, fillMissingDeskIndexes, firstFreeDeskIndex, ROOMS } from '../shared/agent-registry.mjs';
+import { generateDistinctPalette } from '../shared/agent-palette.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 // Issue #62: cadastro versionado agente↔sala (config/agentes-cadastrados.json),
@@ -348,15 +348,17 @@ export function readAgentMessages(dbPath, requestedId, limit = 40) {
 // sobre agentes sem cadastro (`unregistered`) ou cadastrados que não existem
 // mais no OpenBot (`missing`). `registry` (issue #62, 2ª rodada) viaja os
 // próprios cadastros (id/name/room) — a UI precisa disso para montar o
-// avatar/mesa dos agentes cadastrados dinamicamente, não só dos 9 fixos.
+// avatar/mesa de cada agente cadastrado.
 function refresh(dbPath, registryPath) {
   try {
     if (!dbPath) throw new Error('OPENBOT_DB_PATH não definido');
     const agents = readAgentPhases(dbPath);
-    // Nome e cargo do OpenBot entram no cadastro (pelo id) a cada leitura;
+    // Nome e cargo do OpenBot entram no cadastro (pelo id) a cada leitura, e
+    // uma entrada antiga sem deskIndex recebe a primeira mesa livre da sala;
     // o arquivo só é regravado quando algo mudou.
-    const { entries: registryEntries, changed } = syncRegistryFromOpenBot(readAgentRegistry(registryPath), agents);
-    if (changed) writeAgentRegistry(registryPath, registryEntries);
+    const synced = syncRegistryFromOpenBot(readAgentRegistry(registryPath), agents);
+    const { entries: registryEntries, changed } = fillMissingDeskIndexes(synced.entries);
+    if (synced.changed || changed) writeAgentRegistry(registryPath, registryEntries);
     return {
       type: 'agent.status',
       at: new Date().toISOString(),
@@ -494,18 +496,31 @@ export function createStatusServer(options = {}) {
         return;
       }
       const existing = readAgentRegistry(registryPath);
-      // Issue #62 (3ª rodada): a paleta visual (p) é sorteada só na 1ª vez que
-      // o agente entra no cadastro e fica gravada aqui — uma troca de sala
-      // (mesmo agentId já cadastrado) NUNCA gera uma paleta nova, senão o
-      // visual dele mudaria de uma hora para outra sem motivo.
-      // 6ª rodada: característica vai em `profile` (mesmo esquema dos 9 fixos);
-      // `p` solto na entrada é o formato antigo, ainda aceito na leitura.
+      // Issue #62: a paleta visual (p) é sorteada só na 1ª vez que o agente
+      // entra no cadastro e fica gravada — uma troca de sala NUNCA gera uma
+      // paleta nova. Na 1ª vez, evita a aparência de quem já está cadastrado
+      // (generateDistinctPalette, regra em shared/agent-palette.mjs).
       const previous = existing.find((entry) => entry.id === agentId);
-      const p = previous?.profile?.p || previous?.p || generatePalette(agentId);
-      const entries = existing.filter((entry) => entry.id !== agentId);
-      // Status não é característica: nunca vai para o cadastro (nem o antigo).
-      const profile = { ...previous?.profile, p };
-      entries.push({ id: agentId, name, room, profile });
+      const others = existing.filter((entry) => entry.id !== agentId);
+      let p = previous?.profile?.p || previous?.p;
+      if (!p) {
+        const look = generateDistinctPalette(agentId, others.map((entry) => entry.profile?.p || entry.p).filter(Boolean));
+        if (!look.unique) console.warn(`Issue #62: nenhuma aparência livre para ${agentId} em ${look.tries} tentativas; ficou com a última (repete a de outro agente).`);
+        p = look.p;
+      }
+      // Mesa: na mesma sala, mantém a que já tinha; senão, a primeira livre
+      // da sala escolhida, gravada como profile.deskIndex.
+      const keepDesk = previous?.room === room && Number.isInteger(previous?.profile?.deskIndex);
+      const deskIndex = keepDesk ? previous.profile.deskIndex : firstFreeDeskIndex(others, room);
+      if (deskIndex < 0) {
+        sendJson(res, 409, { error: `A sala ${room} não tem mesa livre.` });
+        return;
+      }
+      // Itens e rota (items, via) são da mesa antiga: saem numa troca de sala.
+      // Status não é característica: nunca vai para o cadastro.
+      const { items, via, ...kept } = previous?.profile || {};
+      const profile = keepDesk ? { ...previous.profile, deskIndex, p } : { ...kept, deskIndex, p };
+      const entries = [...others, { id: agentId, name, room, profile }];
       writeAgentRegistry(registryPath, entries);
       poll();
       sendJson(res, 200, cache);

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { mockStatusDynamic } from './fixtures/status.mjs';
+import { mockStatusLive } from './fixtures/status.mjs';
 
 // A caminhada entre a mesa da Tech Team e a Sala do Hélio passa do timeout
 // padrão de teste (30s) nas máquinas mais carregadas (mesma observação de
@@ -43,7 +43,7 @@ test('o 1º card de cada grupo (depois do primeiro) recebe "group-start"; o 1º 
 });
 
 test('mudança de status reposiciona o card no rodapé', async ({ page }) => {
-  const setStatus = await mockStatusDynamic(page, { QA: 'queued' });
+  const setStatus = await mockStatusLive(page, { QA: 'queued' });
   await page.goto('/');
   await expect.poll(() => page.evaluate(() => window.__office.AGENTS.find((a) => a.name === 'QA').status)).toBe('waiting');
   // No exemplo (AGENTS), Dev vem antes de QA; ao passar também a aguardar,
@@ -58,7 +58,7 @@ test('mudança de status reposiciona o card no rodapé', async ({ page }) => {
 });
 
 test('com 2 aguardando, 2 trabalhando e o resto sem tarefa, a ordem é aguardando → trabalhando → sem tarefa', async ({ page }) => {
-  await mockStatusDynamic(page, {
+  await mockStatusLive(page, {
     QA: 'queued', Financeiro: 'queued',
     Dev: 'working', Tech: 'working',
     Bot: 'ready', Design: 'ready', DevOps: 'ready', 'Curador Digital': 'ready', Domus: 'ready', 'WhatsApp': 'ready',

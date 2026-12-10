@@ -4,7 +4,6 @@
     "name": "Bot",
     "room": "bot",
     "profile": {
-      "slug": "bot",
       "role": "Chefe de Gabinete Digital",
       "deskIndex": 0,
       "items": [
@@ -28,7 +27,6 @@
     "name": "Tech",
     "room": "tech",
     "profile": {
-      "slug": "tech",
       "role": "Tech Lead e Arquiteto de Software",
       "deskIndex": 4,
       "items": [
@@ -53,7 +51,6 @@
     "name": "Design",
     "room": "tech",
     "profile": {
-      "slug": "design",
       "role": "Product Designer UI/UX",
       "deskIndex": 0,
       "items": [
@@ -77,7 +74,6 @@
     "name": "Dev",
     "room": "tech",
     "profile": {
-      "slug": "dev",
       "role": "Engenheiro de Software",
       "deskIndex": 1,
       "items": [
@@ -101,7 +97,6 @@
     "name": "QA",
     "room": "tech",
     "profile": {
-      "slug": "qa",
       "role": "QA e Revisor de Código",
       "deskIndex": 2,
       "items": [
@@ -123,7 +118,6 @@
     "name": "DevOps",
     "room": "tech",
     "profile": {
-      "slug": "devops",
       "role": "Engenheiro de Plataforma e Infraestrutura",
       "deskIndex": 3,
       "items": [
@@ -146,7 +140,6 @@
     "name": "Financeiro",
     "room": "areas",
     "profile": {
-      "slug": "financeiro",
       "role": "Controller e Coach Financeiro Pessoal e Familiar",
       "deskIndex": 0,
       "items": [
@@ -170,7 +163,6 @@
     "name": "Curador Digital",
     "room": "cowork",
     "profile": {
-      "slug": "curador",
       "role": "Arquitetura da Informação e Governança do Conhecimento",
       "deskIndex": 0,
       "items": [
@@ -193,7 +185,6 @@
     "name": "Domus",
     "room": "cowork",
     "profile": {
-      "slug": "domus",
       "role": "Especialista no Home Assistant e Automação Residencial",
       "deskIndex": 1,
       "items": [
@@ -215,7 +206,6 @@
     "name": "WhatsApp",
     "room": "cowork",
     "profile": {
-      "slug": "whatsapp",
       "role": "Especialista no WhatsApp",
       "deskIndex": 2,
       "items": [

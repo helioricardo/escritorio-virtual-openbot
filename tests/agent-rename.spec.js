@@ -1,11 +1,12 @@
 import { test, expect } from '@playwright/test';
 import { mockStatus } from './fixtures/status.mjs';
 import { OFFICE_AGENTS } from '../server/status-server.mjs';
+import { ID } from './fixtures/agent-ids.mjs';
 
 // Nome e cargo vêm do OpenBot e podem mudar a qualquer momento. O vínculo com
 // o OpenBot é sempre o id: um agente renomeado mantém mesa, cor, status e
 // envio de mensagens. O nome só aparece na tela.
-const DEV = OFFICE_AGENTS.find((e) => e.profile?.slug === 'dev');
+const DEV = OFFICE_AGENTS.find((e) => e.id === ID.dev);
 const NEW_NAME = 'Dev Renomeado';
 const NEW_ROLE = 'Cargo Novo do OpenBot';
 

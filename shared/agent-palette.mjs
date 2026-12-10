@@ -43,3 +43,27 @@ export function generatePalette(seedKey, options = DEFAULT_PALETTE_OPTIONS) {
     longSleeve: chance(seedKey, 'sleeve', 4),
   };
 }
+
+// Issue #62 (decisão de Hélio): um agente novo evita, quando possível, a mesma
+// aparência de qualquer agente já cadastrado. "Mesma aparência" = mesma
+// calça, pele, cabelo, estilo e gola; a camisa só conta quando os dois lados
+// têm camisa gravada (a de um agente novo nunca é gravada: vem ao vivo da cor
+// do OpenBot), então, na prática, comparar sem ela é a regra mais rígida.
+export function sameLook(a, b) {
+  const same = (k) => (a?.[k] ?? null) === (b?.[k] ?? null);
+  return ['pants', 'skin', 'hair', 'style', 'collar'].every(same) && (!a?.shirt || !b?.shirt || a.shirt === b.shirt);
+}
+
+export const MAX_LOOK_TRIES = 32;
+// 1ª tentativa = o hash determinístico de sempre (generatePalette(id)); em
+// colisão, tenta variações com sal (`${id}#1`, `${id}#2`, ...) até achar uma
+// combinação livre, no máximo maxTries. Sem nenhuma livre, devolve a última
+// com unique=false (quem chama registra o aviso).
+export function generateDistinctPalette(seedKey, taken = [], { maxTries = MAX_LOOK_TRIES, options = DEFAULT_PALETTE_OPTIONS } = {}) {
+  let p;
+  for (let i = 0; i < maxTries; i++) {
+    p = generatePalette(i ? `${seedKey}#${i}` : seedKey, options);
+    if (!taken.some((t) => sameLook(p, t))) return { p, tries: i + 1, unique: true };
+  }
+  return { p, tries: maxTries, unique: false };
+}
