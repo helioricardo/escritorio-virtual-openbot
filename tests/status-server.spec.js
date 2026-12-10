@@ -6,68 +6,82 @@ import { computeStatuses, readAgentPhases } from '../server/status-server.mjs';
 import { buildFixtureDb } from './fixtures/openbot-db.mjs';
 
 const NULLABLE = { avatarHue: null, avatarColor: null, activityText: null, activityAt: null };
+// O vínculo com o OpenBot é o id; o nome só é exibido.
+const idOf = (name) => `id-${name}`;
+const office = (...names) => names.map((name) => ({ id: idOf(name), name }));
 
 test('fase "working" vira status "working"', () => {
-  const [status] = computeStatuses([{ name: 'Dev', phase: 'working' }], ['Dev']);
-  expect(status).toEqual({ name: 'Dev', status: 'working', ...NULLABLE });
+  const [status] = computeStatuses([{ id: idOf('Dev'), name: 'Dev', phase: 'working' }], office('Dev'));
+  expect(status).toEqual({ id: idOf('Dev'), name: 'Dev', status: 'working', ...NULLABLE });
 });
 
 test('fases "blocked" e "restarting" viram "queued"', () => {
-  expect(computeStatuses([{ name: 'Tech', phase: 'blocked' }], ['Tech'])).toEqual([
-    { name: 'Tech', status: 'queued', ...NULLABLE },
+  expect(computeStatuses([{ id: idOf('Tech'), name: 'Tech', phase: 'blocked' }], office('Tech'))).toEqual([
+    { id: idOf('Tech'), name: 'Tech', status: 'queued', ...NULLABLE },
   ]);
-  expect(computeStatuses([{ name: 'QA', phase: 'restarting' }], ['QA'])).toEqual([
-    { name: 'QA', status: 'queued', ...NULLABLE },
+  expect(computeStatuses([{ id: idOf('QA'), name: 'QA', phase: 'restarting' }], office('QA'))).toEqual([
+    { id: idOf('QA'), name: 'QA', status: 'queued', ...NULLABLE },
   ]);
 });
 
 test('fases "ready" e "idle" viram "ready"', () => {
-  expect(computeStatuses([{ name: 'Design', phase: 'ready' }], ['Design'])).toEqual([
-    { name: 'Design', status: 'ready', ...NULLABLE },
+  expect(computeStatuses([{ id: idOf('Design'), name: 'Design', phase: 'ready' }], office('Design'))).toEqual([
+    { id: idOf('Design'), name: 'Design', status: 'ready', ...NULLABLE },
   ]);
-  expect(computeStatuses([{ name: 'Bot', phase: 'idle' }], ['Bot'])).toEqual([
-    { name: 'Bot', status: 'ready', ...NULLABLE },
+  expect(computeStatuses([{ id: idOf('Bot'), name: 'Bot', phase: 'idle' }], office('Bot'))).toEqual([
+    { id: idOf('Bot'), name: 'Bot', status: 'ready', ...NULLABLE },
   ]);
 });
 
 test('fase "stopped" vira "unknown"', () => {
-  const [status] = computeStatuses([{ name: 'Domus', phase: 'stopped' }], ['Domus']);
-  expect(status).toEqual({ name: 'Domus', status: 'unknown', ...NULLABLE });
+  const [status] = computeStatuses([{ id: idOf('Domus'), name: 'Domus', phase: 'stopped' }], office('Domus'));
+  expect(status).toEqual({ id: idOf('Domus'), name: 'Domus', status: 'unknown', ...NULLABLE });
 });
 
 test('agente ausente na resposta do bridge é "unknown"', () => {
-  const [status] = computeStatuses([], ['Fantasma']);
-  expect(status).toEqual({ name: 'Fantasma', status: 'unknown', ...NULLABLE });
+  const [status] = computeStatuses([], office('Fantasma'));
+  expect(status).toEqual({ id: idOf('Fantasma'), name: 'Fantasma', status: 'unknown', ...NULLABLE });
 });
 
 test('fase desconhecida/inesperada cai em "unknown" em vez de quebrar', () => {
-  const [status] = computeStatuses([{ name: 'Curador Digital', phase: 'algo-novo' }], ['Curador Digital']);
-  expect(status).toEqual({ name: 'Curador Digital', status: 'unknown', ...NULLABLE });
+  const [status] = computeStatuses([{ id: idOf('Curador Digital'), name: 'Curador Digital', phase: 'algo-novo' }], office('Curador Digital'));
+  expect(status).toEqual({ id: idOf('Curador Digital'), name: 'Curador Digital', status: 'unknown', ...NULLABLE });
 });
 
 test('mapeia a lista inteira na ordem dos nomes do escritório, ignorando agentes extras do bridge', () => {
   const bridgeAgents = [
-    { name: 'DevOps', phase: 'working' },
-    { name: 'Outro Agente Não Mapeado', phase: 'working' },
-    { name: 'Financeiro', phase: 'idle' },
+    { id: idOf('DevOps'), name: 'DevOps', phase: 'working' },
+    { id: idOf('Outro Agente Não Mapeado'), name: 'Outro Agente Não Mapeado', phase: 'working' },
+    { id: idOf('Financeiro'), name: 'Financeiro', phase: 'idle' },
   ];
-  const result = computeStatuses(bridgeAgents, ['Financeiro', 'DevOps']);
+  const result = computeStatuses(bridgeAgents, office('Financeiro', 'DevOps'));
   expect(result).toEqual([
-    { name: 'Financeiro', status: 'ready', ...NULLABLE },
-    { name: 'DevOps', status: 'working', ...NULLABLE },
+    { id: idOf('Financeiro'), name: 'Financeiro', status: 'ready', ...NULLABLE },
+    { id: idOf('DevOps'), name: 'DevOps', status: 'working', ...NULLABLE },
   ]);
+});
+
+test('agente renomeado no OpenBot continua com status e cor: casa pelo id, nunca pelo nome', () => {
+  const [status] = computeStatuses(
+    [{ id: 'agent-x', name: 'Nome Novo', phase: 'working', avatarHue: 10, avatarColor: '#123456' }],
+    [{ id: 'agent-x', name: 'Nome Antigo' }],
+  );
+  expect(status).toEqual({ id: 'agent-x', name: 'Nome Antigo', status: 'working', avatarHue: 10, avatarColor: '#123456', activityText: null, activityAt: null });
+  // Mesmo nome com outro id não casa.
+  const [other] = computeStatuses([{ id: 'agent-y', name: 'Dev', phase: 'working' }], [{ id: 'agent-z', name: 'Dev' }]);
+  expect(other.status).toBe('unknown');
 });
 
 // Issue #41: avatarHue/avatarColor crus repassados de projection_agents.agent_json,
 // com avatarColor vencendo avatarHue quando ambos existem (igual à regra do OpenBot).
 test('computeStatuses repassa avatarHue e avatarColor crus do agente (avatarColor presente)', () => {
-  const [status] = computeStatuses([{ name: 'DevOps', phase: 'working', avatarHue: 0, avatarColor: '#a8324e' }], ['DevOps']);
-  expect(status).toEqual({ name: 'DevOps', status: 'working', avatarHue: 0, avatarColor: '#a8324e', activityText: null, activityAt: null });
+  const [status] = computeStatuses([{ id: idOf('DevOps'), name: 'DevOps', phase: 'working', avatarHue: 0, avatarColor: '#a8324e' }], office('DevOps'));
+  expect(status).toEqual({ id: idOf('DevOps'), name: 'DevOps', status: 'working', avatarHue: 0, avatarColor: '#a8324e', activityText: null, activityAt: null });
 });
 
 test('computeStatuses repassa avatarHue sem avatarColor', () => {
-  const [status] = computeStatuses([{ name: 'WhatsApp Orchestrator', phase: 'working', avatarHue: 150, avatarColor: null }], ['WhatsApp Orchestrator']);
-  expect(status).toEqual({ name: 'WhatsApp Orchestrator', status: 'working', avatarHue: 150, avatarColor: null, activityText: null, activityAt: null });
+  const [status] = computeStatuses([{ id: idOf('WhatsApp'), name: 'WhatsApp', phase: 'working', avatarHue: 150, avatarColor: null }], office('WhatsApp'));
+  expect(status).toEqual({ id: idOf('WhatsApp'), name: 'WhatsApp', status: 'working', avatarHue: 150, avatarColor: null, activityText: null, activityAt: null });
 });
 
 // readAgentPhases(): derivação das 6 fases (ADR 0001/0002) lendo direto de
@@ -351,10 +365,10 @@ test.describe('readAgentPhases (leitura direta do openbot.db)', () => {
     const dbPath = join(dir, 'fixture.db');
     buildFixtureDb(dbPath, [{ name: 'Dev', activeTurnId: 'turn-1' }]);
     const agents = readAgentPhases(dbPath, NOW);
-    expect(agents).toEqual([{ name: 'Dev', phase: 'working', avatarHue: null, avatarColor: null, activityText: null, activityAt: null }]);
-    expect(computeStatuses(agents, ['Dev', 'Fantasma'])).toEqual([
-      { name: 'Dev', status: 'working', avatarHue: null, avatarColor: null, activityText: null, activityAt: null },
-      { name: 'Fantasma', status: 'unknown', avatarHue: null, avatarColor: null, activityText: null, activityAt: null },
+    expect(agents).toEqual([{ id: 'agent-0', name: 'Dev', phase: 'working', avatarHue: null, avatarColor: null, activityText: null, activityAt: null }]);
+    expect(computeStatuses(agents, [{ id: 'agent-0', name: 'Dev' }, { id: 'agent-fantasma', name: 'Fantasma' }])).toEqual([
+      { id: 'agent-0', name: 'Dev', status: 'working', avatarHue: null, avatarColor: null, activityText: null, activityAt: null },
+      { id: 'agent-fantasma', name: 'Fantasma', status: 'unknown', avatarHue: null, avatarColor: null, activityText: null, activityAt: null },
     ]);
   });
 
@@ -363,14 +377,14 @@ test.describe('readAgentPhases (leitura direta do openbot.db)', () => {
     const dbPath = join(dir, 'fixture.db');
     buildFixtureDb(dbPath, [{ name: 'Dev', activeTurnId: 'turn-1', avatarHue: 0, avatarColor: '#a8324e' }]);
     const [agent] = readAgentPhases(dbPath, NOW);
-    expect(agent).toEqual({ name: 'Dev', phase: 'working', avatarHue: 0, avatarColor: '#a8324e', activityText: null, activityAt: null });
+    expect(agent).toEqual({ id: 'agent-0', name: 'Dev', phase: 'working', avatarHue: 0, avatarColor: '#a8324e', activityText: null, activityAt: null });
   });
 
   test('readAgentPhases devolve avatarHue e avatarColor null quando o agente não os tem', () => {
     const dbPath = join(dir, 'fixture.db');
     buildFixtureDb(dbPath, [{ name: 'Dev', activeTurnId: 'turn-1' }]);
     const [agent] = readAgentPhases(dbPath, NOW);
-    expect(agent).toEqual({ name: 'Dev', phase: 'working', avatarHue: null, avatarColor: null, activityText: null, activityAt: null });
+    expect(agent).toEqual({ id: 'agent-0', name: 'Dev', phase: 'working', avatarHue: null, avatarColor: null, activityText: null, activityAt: null });
   });
 
   // Issue #22: frase real de atividade (activityText) e timestamp de frescor (activityAt).
@@ -446,7 +460,7 @@ test.describe('readAgentPhases (leitura direta do openbot.db)', () => {
   });
 
   test('computeStatuses repassa activityText e activityAt crus', () => {
-    const [status] = computeStatuses([{ name: 'Dev', phase: 'working', activityText: 'Rodando os testes.', activityAt: iso(60_000) }], ['Dev']);
-    expect(status).toEqual({ name: 'Dev', status: 'working', avatarHue: null, avatarColor: null, activityText: 'Rodando os testes.', activityAt: iso(60_000) });
+    const [status] = computeStatuses([{ id: idOf('Dev'), name: 'Dev', phase: 'working', activityText: 'Rodando os testes.', activityAt: iso(60_000) }], office('Dev'));
+    expect(status).toEqual({ id: idOf('Dev'), name: 'Dev', status: 'working', avatarHue: null, avatarColor: null, activityText: 'Rodando os testes.', activityAt: iso(60_000) });
   });
 });

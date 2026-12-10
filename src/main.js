@@ -4,6 +4,18 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import quadroSavanaUrl from './assets/quadro-savana.png';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
+import { generatePalette } from '../shared/agent-palette.mjs';
+import agentRegistryFile from '../config/agentes-cadastrados.json';
+// Issue #62: config/agentes-cadastrados.json é a fonte única de todos os
+// agentes da cena. Todos seguem o mesmo caminho (addAgent(), mais abaixo):
+// o id interno é sempre o id do OpenBot, a mesa vem de profile.deskIndex
+// (índice entre as mesas da sala) e o resto do perfil (role, items, via, p)
+// também vem do cadastro. Documentação: docs/agentes-cadastrados.md.
+const agentRegistryData = Array.isArray(agentRegistryFile) ? agentRegistryFile : agentRegistryFile.agents || [];
+// Dono de cada mesa, por "sala:deskIndex" — desk() lê itens e via dele.
+const DESK_OWNER = new Map(agentRegistryData
+  .filter((e) => typeof e.profile?.deskIndex === 'number')
+  .map((e) => [`${e.room}:${e.profile.deskIndex}`, e.profile]));
 // Cena voxel do escritório completo (issue #16), portada da prévia aprovada (r3).
 // Pessoas, status e atividades aqui ainda são DADOS DE EXEMPLO: a leitura real
 // do ovo-bridge entra na issue #17, substituindo só a origem dos dados, não a cena.
@@ -255,7 +267,27 @@ function chair(parent, x, z, r = 0, color = '#2f3439') {
 }
 // Mesa: tampo, pés, gabinete, monitor, teclado, mouse, objetos e cadeira. Pessoa senta em local (0, 0.62) olhando para -z.
 const desks = [];
+// Mesa de um agente: profile.deskIndex é o índice entre as mesas da sala, na
+// ordem em que são construídas abaixo (o servidor grava esse índice na hora
+// do cadastro: a primeira mesa livre da sala).
+function deskAt(room, index) { return desks.filter((d) => d.room === room)[index]; }
+// Regras de rota (profile.via no cadastro): desvio que o agente faz ao sair da
+// mesa até o corredor. JSON não guarda função, então o cadastro guarda o id da
+// regra e este mapa resolve para o cálculo. null = sem desvio.
+const VIA_RULES = {
+  bot: (e) => [[-5.2, e.z]],
+  tech: (e) => (e.z > 1.2 ? [[-14.7, e.z]] : []),
+  areas: (e) => (e.z > 1.2 ? [[2.4, e.z]] : []),
+  cowork: (e) => (e.z > 1.2 ? [[14.4, e.z]] : []),
+};
+// Mesa sem dono no cadastro usa a regra da própria sala, sem itens.
+function deskSetup(room) {
+  const owner = DESK_OWNER.get(`${room}:${desks.filter((D) => D.room === room).length}`);
+  const viaId = owner && 'via' in owner ? owner.via : room;
+  return { items: owner?.items || [], via: viaId ? VIA_RULES[viaId] : null };
+}
 function desk(room, x, z, r, opts = {}) {
+  opts = { ...opts, ...deskSetup(room) };
   const d = group(scene, x, z, r), wide = opts.wide ? 1.9 : 1.3;
   B(d, [wide, 0.05, 0.72], [0, 0.725, 0], opts.top || '#e1c597');
   for (const sx of [-1, 1]) { for (const sz of [-1, 1]) B(d, [0.05, 0.7, 0.05], [sx * (wide / 2 - 0.05), 0.35, sz * 0.31], '#454b53'); B(d, [0.05, 0.05, 0.62], [sx * (wide / 2 - 0.05), 0.12, 0], '#454b53'); }
@@ -368,7 +400,7 @@ B(walls.N, [3.05, 1.36, 0.02], [-1.2, 1.7, Z0 + 0.07], '#f3efe6', false);
 [[-2.3, 0.5, '#3d7fb8'], [-1.8, 0.75, '#e07a4f'], [-1.3, 0.6, '#4fa36b'], [-0.8, 0.9, '#e0b84f']].forEach(([x, h, c]) => B(walls.N, [0.3, h, 0.02], [x, 1.15 + h / 2, Z0 + 0.09], c, false));
 bookshelf(-4.5, -10.75, 0);
 rug(-2.5, -8.2, 4.2, 3, '#7b5ea7', '#5f4787');
-const botDesk = desk('bot', -2.5, -8.8, Math.PI, { wide: true, top: '#6b4a32', items: ['books', 'lamp', 'mug'], chair: '#3b2f4a', via: (e) => [[-5.2, e.z]] });
+desk('bot', -2.5, -8.8, Math.PI, { wide: true, top: '#6b4a32', chair: '#3b2f4a' });
 chair(scene, -3.1, -7.4, Math.PI + Math.PI, '#5a5f68'); chair(scene, -1.9, -7.4, Math.PI * 2, '#5a5f68');
 plant(0.4, -10.4, 1.2); plant(-5.5, -5.2, 0.9, '#c9744f'); cabinet(0.45, -6.2, -Math.PI / 2);
 
@@ -405,7 +437,6 @@ roundTable(14.6, -8.5, 0.45); pouf(16.3, -9.0, '#8a93a0'); pouf(12.8, -10.4, '#5
 plant(16.4, -10.5, 1.3); plant(7.2, -10.5, 1.1, '#c9744f'); plant(1.6, -10.5, 1.0); plant(16.4, -5.4, 0.8);
 
 // ---------- 4) Tech Team ----------
-const techVia = (e) => (e.z > 1.2 ? [[-14.7, e.z]] : []);
 bookshelf(-16.75, 1.4, Math.PI / 2);
 B(walls.W, [0.05, 1.2, 1.95], [X0 + 0.03, 1.7, 4.2], '#3a4049');
 const board = new THREE.Mesh(new THREE.PlaneGeometry(1.84, 1.09), new THREE.MeshStandardMaterial({ roughness: 0.6, map: canvasTex(512, 304, (g, w, h) => {
@@ -416,34 +447,25 @@ const board = new THREE.Mesh(new THREE.PlaneGeometry(1.84, 1.09), new THREE.Mesh
 }) }));
 board.rotation.y = Math.PI / 2; board.position.set(X0 + 0.06, 1.7, 4.2); walls.W.add(board);
 [[3.4, 1.95, '#f6d65a'], [3.15, 1.75, '#f39cb0'], [3.4, 1.55, '#8fd3e8']].forEach(([z, y, c]) => B(walls.W, [0.012, 0.17, 0.17], [X0 + 0.01, y, z], c, false));
-const D_ = {};
-D_.design = desk('tech', -12.9, 0.78, Math.PI, { items: ['mug', 'papers', 'plant'], via: techVia });
-D_.dev = desk('tech', -11.55, 0.78, Math.PI, { items: ['books', 'mug'], via: techVia });
-D_.qa = desk('tech', -12.9, 1.62, 0, { items: ['papers', 'lamp'], via: techVia });
-D_.devops = desk('tech', -11.55, 1.62, 0, { items: ['mug', 'plant'], via: techVia });
-D_.tech = desk('tech', -8.4, 0.25, Math.PI, { items: ['books', 'lamp', 'mug'] });
+// Itens e rota de cada mesa vêm do dono no cadastro (deskSetup()).
+desk('tech', -12.9, 0.78, Math.PI);
+desk('tech', -11.55, 0.78, Math.PI);
+desk('tech', -12.9, 1.62, 0);
+desk('tech', -11.55, 1.62, 0);
+desk('tech', -8.4, 0.25, Math.PI);
 B(scene, [2.7, 0.04, 0.06], [-12.22, 0.98, 1.2], '#c9ced6'); // divisória baixa entre as mesas do pod
 roundTable(-8.6, 3.9, 0.6, 0.74, '#e1c597');
 [[-8.6, 3.05], [-7.75, 4.3], [-9.45, 4.3]].forEach(([x, z]) => chair(scene, x, z, faceTo(x, z, -8.6, 3.9)));
 plant(-16.4, -1.9, 1.2); plant(-7.1, 6.0, 1.1, '#c9744f'); plant(-16.4, 6.0, 0.9); cabinet(-7.2, -1.85, Math.PI);
 
 // ---------- 5) Áreas: Financeiro + 5 vagas ----------
-const areasVia = (e) => (e.z > 1.2 ? [[2.4, e.z]] : []);
-const areaDesks = [
-  desk('areas', -2.4, 0.78, Math.PI, { items: ['papers', 'mug', 'books'], via: areasVia }),
-  desk('areas', -1.05, 0.78, Math.PI, { via: areasVia }), desk('areas', 0.3, 0.78, Math.PI, { via: areasVia }),
-  desk('areas', -2.4, 1.62, 0, { via: areasVia }), desk('areas', -1.05, 1.62, 0, { via: areasVia }), desk('areas', 0.3, 1.62, 0, { via: areasVia }),
-];
-D_.financeiro = areaDesks[0];
+for (const [z, r] of [[0.78, Math.PI], [1.62, 0]]) for (const x of [-2.4, -1.05, 0.3]) desk('areas', x, z, r);
 B(scene, [4.0, 0.04, 0.06], [-1.05, 0.98, 1.2], '#c9ced6');
 cabinet(2.9, 4.6, -Math.PI / 2); cabinet(2.9, 5.3, -Math.PI / 2); plant(-4.4, 6.0, 1.0); plant(2.9, -1.9, 0.9, '#c9744f');
 B(scene, [1.6, 0.9, 0.5], [-3.6, 0.45, 6.0], '#e8e3d9'); B(scene, [0.6, 0.35, 0.45], [-3.9, 1.08, 6.0], '#c9cfd5'); B(scene, [0.4, 0.04, 0.3], [-3.9, 1.27, 5.95], '#3a3f46');
 
 // ---------- 6) Coworking: 10 mesas ----------
-const cwVia = (e) => (e.z > 1.2 ? [[14.4, e.z]] : []);
-const cwDesks = [];
-for (const [z, r] of [[0.78, Math.PI], [1.62, 0]]) for (let i = 0; i < 5; i++) cwDesks.push(desk('cowork', 7.3 + i * 1.35, z, r, { via: cwVia, items: i === 0 && r ? ['books', 'mug'] : i === 1 && r ? ['plant', 'papers'] : i === 2 && r ? ['mug', 'lamp'] : [] }));
-D_.curador = cwDesks[0]; D_.domus = cwDesks[1]; D_.whatsapp = cwDesks[2];
+for (const [z, r] of [[0.78, Math.PI], [1.62, 0]]) for (let i = 0; i < 5; i++) desk('cowork', 7.3 + i * 1.35, z, r);
 B(scene, [6.7, 0.04, 0.06], [10, 0.98, 1.2], '#c9ced6');
 for (let i = 0; i < 4; i++) { B(scene, [0.55, 1.6, 0.5], [16.6, 0.8, 0.2 + i * 0.6], ['#7fa7c9', '#e0b84f', '#7fa7c9', '#c25a7c'][i]); B(scene, [0.02, 0.1, 0.05], [16.33, 0.95, 0.2 + i * 0.6], '#f3efe6', false); }
 plant(16.4, -1.9, 1.2); plant(16.4, 6.0, 1.0, '#c9744f'); plant(5.6, 6.0, 0.9); roundTable(15.4, 4.6, 0.5, 0.74, '#e1c597'); chair(scene, 14.55, 4.6, faceTo(14.55, 4.6, 15.4, 4.6)); chair(scene, 16.25, 4.6, faceTo(16.25, 4.6, 15.4, 4.6));
@@ -614,20 +636,30 @@ function activityIconColor(a, st) {
 
 // ---------- agentes (aparência, status e atividades: EXEMPLOS) ----------
 const STATUS = { working: { label: 'Trabalhando', c: '#1f9e94' }, waiting: { label: 'Precisa de você', c: '#e08a2c' }, idle: { label: 'Sem tarefa', c: '#8a93a0' }, walking: { label: 'A caminho', c: '#5b7bd5' } };
-const AGENTS = [
-  { id: 'bot', name: 'Bot', role: 'Gerência', home: 'bot', status: 'working', act: 'Coordenando as equipes', p: { shirt: '#7b5ea7', pants: '#2c2838', skin: '#e2b48c', hair: '#2b2b30', style: 'short', collar: '#efe9f5' } },
-  { id: 'tech', name: 'Tech', role: 'Tech Lead', home: 'tech', status: 'working', act: 'Revisando plano', p: { shirt: '#4f6f86', pants: '#2e3a4a', skin: '#e8c4a0', hair: '#3a2a20', style: 'short', glasses: true, collar: '#e9eef2' } },
-  { id: 'design', name: 'Design', role: 'Product Designer', home: 'tech', status: 'working', act: 'Desenhando telas', p: { shirt: '#d0857a', pants: '#3b3442', skin: '#f0cfae', hair: '#b5562e', style: 'long', collar: '#f2e6dc' } },
-  { id: 'dev', name: 'Dev', role: 'Engenheiro de Software', home: 'tech', status: 'working', act: 'Escrevendo código', p: { shirt: '#5c5f92', pants: '#2b2f3a', skin: '#a8754f', hair: '#1b1b1f', style: 'short', sleeve: '#5c5f92', glasses: true } },
-  { id: 'qa', name: 'QA', role: 'QA e Revisão', home: 'tech', status: 'waiting', act: 'Aguardando sua aprovação', work: 'Testando entrega', p: { shirt: '#d2a253', pants: '#4a4036', skin: '#d9a77f', hair: '#2a1d16', style: 'bun' } },
-  { id: 'devops', name: 'DevOps', role: 'Plataforma', home: 'tech', status: 'idle', act: '', work: 'Ajustando deploy', p: { shirt: '#6f8f63', pants: '#2f3a2d', skin: '#c18a63', hair: '#6b6f75', style: 'short', sleeve: '#6f8f63' } },
-  { id: 'financeiro', name: 'Financeiro', role: 'Áreas', home: 'areas', status: 'waiting', act: 'Aguardando sua autorização', work: 'Conciliando lançamentos', p: { shirt: '#3f7fbf', pants: '#263445', skin: '#f0cfae', hair: '#5a3a22', style: 'bun', collar: '#f2f4f7' } },
-  { id: 'curador', name: 'Curador Digital', role: 'Coworking', home: 'cowork', status: 'working', act: 'Organizando notas', p: { shirt: '#c25a7c', pants: '#3a2f38', skin: '#c99470', hair: '#1e1a1a', style: 'long', glasses: true } },
-  { id: 'domus', name: 'Domus', role: 'Coworking', home: 'cowork', status: 'idle', act: '', work: 'Verificando a casa', p: { shirt: '#d9883a', pants: '#3d3a33', skin: '#8d5e3f', hair: '#151515', style: 'short' } },
-  { id: 'whatsapp', name: 'WhatsApp Orchestrator', role: 'Coworking', home: 'cowork', status: 'working', act: 'Respondendo mensagens', p: { shirt: '#2f9e63', pants: '#26352c', skin: '#e7c3a0', hair: '#a0522d', style: 'short' } },
-];
-D_.bot = botDesk;
-const byId = Object.fromEntries(AGENTS.map((a) => [a.id, a]));
+// Status NÃO é característica do cadastro: o estado inicial (antes do 1º
+// poll e no modo demonstração ?demo=1) mora aqui, em INITIAL_STATE, pelo id
+// do OpenBot; o poll de /status sobrescreve tudo ao vivo. Quem não tem
+// entrada aqui (ex.: um agente recém-cadastrado) nasce em NEUTRAL_START.
+// p.shirt no cadastro é só a camisa PADRÃO: a cor real do OpenBot a substitui
+// ao vivo assim que chega (#41, applyAvatarColor). longSleeve = manga igual à
+// camisa (sleeve === shirt compartilha o material, então a manga acompanha a
+// recoloração ao vivo).
+const NEUTRAL_START = { status: 'idle', act: '' };
+const INITIAL_STATE = {
+  'agent-d51787e5-77d8-4e6f-b26d-45ca7e97cc1d': { status: 'working', act: 'Coordenando as equipes' }, // Bot
+  'agent-41d9a9a5-7169-442a-8f9a-4fef1a6ff3dc': { status: 'working', act: 'Revisando plano' }, // Tech
+  'agent-9e330299-10f6-4a63-ab7e-0cb17c5e254a': { status: 'working', act: 'Desenhando telas' }, // Design
+  'agent-e2936f9f-b8ca-4be5-9da1-46de14e7ab7c': { status: 'working', act: 'Escrevendo código' }, // Dev
+  'agent-161d59e1-ae11-4ddc-9a9c-042fd27f458d': { status: 'waiting', act: 'Aguardando sua aprovação', work: 'Testando entrega' }, // QA
+  'agent-4a96e6e9-3552-4cab-8453-5da86cde21e7': { status: 'idle', act: '', work: 'Ajustando deploy' }, // DevOps
+  'agent-c322431d-881c-4950-b992-8638705ab296': { status: 'waiting', act: 'Aguardando sua autorização', work: 'Conciliando lançamentos' }, // Financeiro
+  'agent-ec15a81f-f992-4ec6-831e-017b66c8e32b': { status: 'working', act: 'Organizando notas' }, // Curador Digital
+  'agent-ce52fe8e-de5d-48de-b30c-114d020777bf': { status: 'idle', act: '', work: 'Verificando a casa' }, // Domus
+  'agent-31ab9ca7-28ff-4aad-9737-f67e9c1c8ba8': { status: 'working', act: 'Respondendo mensagens' }, // WhatsApp
+};
+const startStateOf = (id) => ({ ...(INITIAL_STATE[id] || NEUTRAL_START) });
+const AGENTS = [];
+const byId = {};
 // Lotação (issue #38): cada sala de espera tem lugares sentados, depois
 // posições em pé e, por fim, um excesso sem limite (agentes ocultos, contados
 // no selo "+N" sobre o último da fila). Nunca falta lugar: nenhum status real
@@ -682,13 +714,40 @@ function shiftInRoom(a, spot) {
   a.sit.g.visible = false; a.stand.g.visible = true; a.stand.g.position.copy(pts[0]);
 }
 
-AGENTS.forEach((a) => {
-  a.desk = D_[a.id];
+// ---------- montagem dos agentes: um único caminho para todos ----------
+// Na abertura da página, cada entrada do cadastro passa por aqui, na ordem do
+// arquivo; depois, a cada poll, as entradas novas que o servidor gravou
+// (cadastro feito pelo modal) passam pelo mesmo caminho (syncAgents()).
+// Mesa: profile.deskIndex. Sem deskIndex válido, ou com a mesa já ocupada, o
+// agente fica de fora por ora (aviso no console) e o próximo poll tenta de
+// novo — o servidor completa o deskIndex que faltar no cadastro.
+const labels = document.getElementById('labels');
+function addAgent(entry) {
+  if (!entry?.id || byId[entry.id]) return null;
+  const home = entry.room, prof = entry.profile || {};
+  const desk = Number.isInteger(prof.deskIndex) ? deskAt(home, prof.deskIndex) : undefined;
+  if (!desk || AGENTS.some((x) => x.desk === desk)) { console.warn(`Issue #62: sem mesa livre para ${entry.id} em "${home}" ainda — tenta no próximo poll.`); return null; }
+  const { longSleeve, ...p } = prof.p || entry.p || generatePalette(entry.id);
+  if (!p.shirt) p.shirt = shirtFallback(entry.id);
+  if (longSleeve) p.sleeve = p.shirt;
+  const a = { id: entry.id, openbotId: entry.id, name: entry.name, role: prof.role || ROOMS[home]?.name || home, home, ...startStateOf(entry.id), p, desk };
   a.sit = sitFigure(a.p); a.stand = standFigure(a.p);
+  // Junta a geometria de mesmo material (ver bake(), mais abaixo).
+  bake(a.sit.g); bake(a.stand.g, new Set([...a.stand.legs, ...a.stand.arms])); [...a.stand.legs, ...a.stand.arms].forEach((l) => bake(l));
   for (const f of [a.sit.g, a.stand.g]) f.traverse((o) => { if (o.isMesh) { o.userData.agent = a; clickables.push(o); } });
+  a.tag = document.createElement('div'); a.tag.className = 'tag';
+  a.tag.innerHTML = '<span class="act"></span><button class="pill"><i class="dot"></i><span></span></button>';
+  a.tag.querySelector('.pill span').textContent = a.name;
+  a.tag.querySelector('.pill').onclick = () => toggleFollow(a);
+  setFollowSelected(a, false);
+  labels.append(a.tag);
   placeSit(a, seatOf(a, a.status));
   if (!agentsRevealed) { a.sit.g.visible = false; a.stand.g.visible = false; }
-});
+  AGENTS.push(a);
+  byId[a.id] = a;
+  return a;
+}
+agentRegistryData.forEach(addAgent);
 // Issue #67: revela todos os agentes na posição já calculada (de exemplo ou
 // real, a que estiver em a.seat nesse momento) — chamado uma única vez, no
 // 1º retorno (sucesso ou falha) de /api/status.
@@ -735,11 +794,6 @@ function bake(node, skip = new Set()) {
   bake(scene, dyn);
   Object.values(walls).forEach((g) => bake(g));
   desks.forEach((D) => bake(D.ch));
-  clickables.length = 0;
-  AGENTS.forEach((a) => {
-    bake(a.sit.g); bake(a.stand.g, new Set([...a.stand.legs, ...a.stand.arms])); [...a.stand.legs, ...a.stand.arms].forEach((l) => bake(l));
-    for (const f of [a.sit.g, a.stand.g]) f.traverse((o) => { if (o.isMesh) { o.userData.agent = a; clickables.push(o); } });
-  });
 }
 function syncDesks() {
   const owned = new Map(AGENTS.map((a) => [a.desk, a]));
@@ -781,11 +835,14 @@ function stepWalk(a, dt) {
   a.stand.arms.forEach((l, i) => (l.rotation.x = -Math.sin(ph + i * Math.PI) * 0.45));
   a.stand.g.position.y = Math.abs(Math.sin(ph)) * 0.04;
 }
-const DEMO = [['devops', 'working'], ['dev', 'waiting', 'Aguardando sua aprovação'], ['qa', 'working'], ['domus', 'working'], ['financeiro', 'working'], ['devops', 'idle'], ['dev', 'working'], ['domus', 'idle'], ['qa', 'waiting', 'Aguardando sua aprovação'], ['financeiro', 'waiting', 'Aguardando sua autorização']];
+// Roteiro do modo demonstração, pelo id do OpenBot (DevOps, Dev, QA, Domus, Financeiro).
+const DEMO_IDS = { devops: 'agent-4a96e6e9-3552-4cab-8453-5da86cde21e7', dev: 'agent-e2936f9f-b8ca-4be5-9da1-46de14e7ab7c', qa: 'agent-161d59e1-ae11-4ddc-9a9c-042fd27f458d', domus: 'agent-ce52fe8e-de5d-48de-b30c-114d020777bf', financeiro: 'agent-c322431d-881c-4950-b992-8638705ab296' };
+const DEMO = [['devops', 'working'], ['dev', 'waiting', 'Aguardando sua aprovação'], ['qa', 'working'], ['domus', 'working'], ['financeiro', 'working'], ['devops', 'idle'], ['dev', 'working'], ['domus', 'idle'], ['qa', 'waiting', 'Aguardando sua aprovação'], ['financeiro', 'waiting', 'Aguardando sua autorização']].map(([k, ...rest]) => [DEMO_IDS[k], ...rest]);
 let demoI = 0;
 function demoStep() {
   const [id, st, act] = DEMO[demoI % DEMO.length]; demoI++;
   const a = byId[id];
+  if (!a) return; // agente do roteiro fora do cadastro
   if (!a.work && st === 'working') a.work = a.act;
   if (a.status === 'working') a.work = a.act;
   moveTo(a, st, st === 'working' ? a.work : act || '');
@@ -943,16 +1000,7 @@ function cutaway() {
 }
 
 // ---------- rótulos sobre as cabeças ----------
-const labels = document.getElementById('labels');
 let filter = 'all';
-AGENTS.forEach((a) => {
-  a.tag = document.createElement('div'); a.tag.className = 'tag';
-  a.tag.innerHTML = '<span class="act"></span><button class="pill"><i class="dot"></i><span></span></button>';
-  a.tag.querySelector('.pill span').textContent = a.name;
-  a.tag.querySelector('.pill').onclick = () => toggleFollow(a);
-  setFollowSelected(a, false);
-  labels.append(a.tag);
-});
 // Selo "+N" (issue #38): agentes além das posições em pé ficam ocultos e são
 // contados aqui, sobre o último da fila. Clicar aproxima a câmera da sala.
 Object.values(POOLS).forEach((P) => {
@@ -1105,6 +1153,39 @@ document.querySelectorAll('[data-filter]').forEach((b) => (b.onclick = () => {
   renderUI();
 }));
 
+// ---------- issue #62: cadastro -> agente na cena ----------
+// A paleta (pele/cabelo/estilo/óculos/colarinho/manga) já vem PRONTA e GRAVADA
+// no cadastro (profile.p, sorteada uma única vez pelo servidor na criação —
+// ver shared/agent-palette.mjs e /registry/assign) e nunca é recalculada aqui.
+// generatePalette() só entra como rede de segurança para uma entrada sem p.
+// Sem camisa gravada, shirtFallback() dá uma cor provisória da paleta curada
+// HUE_SHIRT (#41), trocada pela cor real do OpenBot em applyAvatarColor().
+function shirtFallback(seedKey) {
+  const hues = Object.values(HUE_SHIRT);
+  let h = 0; for (let i = 0; i < seedKey.length; i++) h = (h * 31 + seedKey.charCodeAt(i)) >>> 0;
+  return hues[h % hues.length];
+}
+// Chamado a cada pollStatus(), ANTES de applyRealStatus(list): uma entrada
+// nova no cadastro entra pelo mesmo addAgent() da abertura da página e já
+// recebe o status real na mesma leva.
+function syncAgents(registryEntries) {
+  if (!Array.isArray(registryEntries)) return;
+  if (registryEntries.map(addAgent).some(Boolean)) { syncDesks(); renderUI(); }
+  registryEntries.forEach(refreshNameAndRole);
+}
+// Nome e cargo vêm do OpenBot (o servidor grava no cadastro a cada sessão).
+// Aqui só atualiza o texto na tela, casando pelo id.
+function refreshNameAndRole(entry) {
+  const a = entry?.id && AGENTS.find((x) => x.openbotId === entry.id);
+  if (!a) return;
+  const role = entry.profile?.role || a.role;
+  if (entry.name && (entry.name !== a.name || role !== a.role)) {
+    a.name = entry.name; a.role = role;
+    a.tag.querySelector('.pill span').textContent = a.name;
+    if (chatAgent === a) { el('chat-name').textContent = a.name; el('chat-role').textContent = a.role; }
+  }
+}
+
 // Conversa (issue #61: histórico real + envio via relay fora de ?demo=1).
 const isDemo = Q.get('demo') === '1';
 const apiUrl = (path) => new URL(path, document.baseURI);
@@ -1113,8 +1194,8 @@ let chatHistory;
 // Issue #68: a conversa abre rolada pro final; novas mensagens mantêm o
 // scroll no final, a menos que o usuário tenha rolado pra cima de propósito.
 let chatStickToBottom = true;
-const chatSessionMsgs = new Map(); // agent.name -> mensagens locais
-const chatDeliveries = new Map(); // agent.name -> { deliveryId, status }
+const chatSessionMsgs = new Map(); // agent.openbotId -> mensagens locais
+const chatDeliveries = new Map(); // agent.openbotId -> { deliveryId, status }
 
 function formatMsgTime(iso) {
   if (!iso) return 'agora';
@@ -1156,7 +1237,7 @@ function renderChatMessages(a) {
   const projectedDeliveries = new Map(baseMessages
     .filter((message) => message.role === 'user' && message.deliveryId)
     .map((message) => [message.deliveryId, message]));
-  const localMessages = (chatSessionMsgs.get(a.name) || []).filter((message) => {
+  const localMessages = (chatSessionMsgs.get(a.openbotId) || []).filter((message) => {
     const projected = projectedDeliveries.get(message.deliveryId);
     if (!projected || message.error) return true;
     if (message.role === 'user') return false;
@@ -1172,7 +1253,7 @@ function renderChatMessages(a) {
   } else {
     all.forEach((m) => appendChatMessage(msgs, m));
   }
-  const delivery = chatDeliveries.get(a.name);
+  const delivery = chatDeliveries.get(a.openbotId);
   if (delivery) {
     appendChatMessage(msgs, { role: 'assistant', text: deliveryLabel(a, delivery.status), pending: true });
   }
@@ -1200,7 +1281,7 @@ function syncChatControls(a) {
     hint.textContent = 'Modo demonstração · envio desabilitado';
     return;
   }
-  const delivery = a ? chatDeliveries.get(a.name) : null;
+  const delivery = a ? chatDeliveries.get(a.openbotId) : null;
   if (delivery) {
     sendBtn.disabled = true;
     sendBtn.setAttribute('aria-disabled', 'true');
@@ -1217,7 +1298,7 @@ async function loadChatHistory(a) {
   chatHistory = history;
   renderChatMessages(a);
   try {
-    const res = await fetch(apiUrl(`api/agents/${encodeURIComponent(a.name)}/messages`), { cache: 'no-store' });
+    const res = await fetch(apiUrl(`api/agents/${encodeURIComponent(a.openbotId)}/messages`), { cache: 'no-store' });
     const data = await res.json();
     if (res.ok) {
       history.messages = Array.isArray(data?.messages) ? data.messages : [];
@@ -1231,16 +1312,16 @@ async function loadChatHistory(a) {
   if (chatHistory === history) renderChatMessages(a);
 }
 
-function pushSessionMsg(agentName, msg) {
-  const list = chatSessionMsgs.get(agentName) || [];
+function pushSessionMsg(agentId, msg) {
+  const list = chatSessionMsgs.get(agentId) || [];
   list.push(msg);
-  chatSessionMsgs.set(agentName, list);
+  chatSessionMsgs.set(agentId, list);
 }
 
 function finishDeliveryUI(a, msg) {
-  const delivery = chatDeliveries.get(a.name);
-  chatDeliveries.delete(a.name);
-  pushSessionMsg(a.name, { ...msg, deliveryId: delivery?.deliveryId });
+  const delivery = chatDeliveries.get(a.openbotId);
+  chatDeliveries.delete(a.openbotId);
+  pushSessionMsg(a.openbotId, { ...msg, deliveryId: delivery?.deliveryId });
   if (chatAgent === a) {
     renderChatMessages(a);
     syncChatControls(a);
@@ -1254,7 +1335,7 @@ async function pollDelivery(a, deliveryId) {
     await new Promise((r) => setTimeout(r, 1200));
     try {
       const res = await fetch(
-        apiUrl(`api/agents/${encodeURIComponent(a.name)}/deliveries/${encodeURIComponent(deliveryId)}`),
+        apiUrl(`api/agents/${encodeURIComponent(a.openbotId)}/deliveries/${encodeURIComponent(deliveryId)}`),
         { cache: 'no-store', signal: AbortSignal.timeout(12_000) },
       );
       const data = await res.json().catch(() => null);
@@ -1270,7 +1351,7 @@ async function pollDelivery(a, deliveryId) {
         finishDeliveryUI(a, { role: 'assistant', text: data.error || 'O agente não conseguiu concluir a resposta.', error: true, createdAt: new Date().toISOString() });
         return;
       }
-      const cur = chatDeliveries.get(a.name);
+      const cur = chatDeliveries.get(a.openbotId);
       if (cur && cur.deliveryId === deliveryId && data?.status && cur.status !== data.status) {
         cur.status = data.status;
         if (chatAgent === a) {
@@ -1289,24 +1370,24 @@ async function pollDelivery(a, deliveryId) {
 async function sendChatMessage() {
   if (isDemo || !chatAgent) return;
   const a = chatAgent;
-  if (chatDeliveries.has(a.name)) return;
+  if (chatDeliveries.has(a.openbotId)) return;
   const input = el('chat-text');
   const text = input.value.trim();
   if (!text) return;
 
   input.value = '';
   const delivery = { deliveryId: null, status: 'sending' };
-  chatDeliveries.set(a.name, delivery);
+  chatDeliveries.set(a.openbotId, delivery);
   syncChatControls(a);
 
   const message = { role: 'user', text, createdAt: new Date().toISOString() };
-  pushSessionMsg(a.name, message);
+  pushSessionMsg(a.openbotId, message);
   el('chat-announcement').textContent = '';
   renderChatMessages(a);
 
   let error;
   try {
-    const res = await fetch(apiUrl(`api/agents/${encodeURIComponent(a.name)}/messages`), {
+    const res = await fetch(apiUrl(`api/agents/${encodeURIComponent(a.openbotId)}/messages`), {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ text }),
@@ -1458,11 +1539,224 @@ if (Q.get('demo') === '1') {
     rebalance(poolOfRoom(from.room));
     syncDesks();
   }
+  // Issue #62: cadastro de agentes. `data.registryDiff` (server/status-
+  // server.mjs) traz agentes reais ainda sem sala cadastrada (`unregistered`) e
+  // agentes cadastrados que não existem mais no OpenBot (`missing`). A pergunta
+  // é um diálogo do próprio app (decisão de Hélio de 09/12, spec de Design em
+  // /var/lib/openbot/OpenBot/Shared/escritorio-issue-62/design-modal-cadastro.md),
+  // não uma pergunta de chat. Só a 1ª carga/reload com dados reais abre o
+  // diálogo sozinho; respostas adiadas voltam como pílula no cabeçalho.
+  let registryDiff = { unregistered: [], missing: [] };
+  let registryChecked = false;
+  let registrySaving = false;
+  const registryDecisions = new Map(); // agentId -> sala (novo) | 'keep'/'remove' (removido)
+  // Salas que o servidor recusou com 409 (lotou entre abrir a janela e salvar):
+  // valem como lotadas até a cena receber o agente novo no próximo poll.
+  const roomsFullByServer = new Set();
+  const scrim = el('registry-scrim'), dlg = el('p-registry'), regBody = el('registry-body');
+  const regCount = el('registry-count'), regError = el('registry-error');
+  const regLater = el('registry-later'), regSave = el('registry-save'), regClose = el('registry-close');
+  const regBanner = el('registry-banner'), regBannerText = el('registry-banner-text');
+  const officeMin = el('p-office').querySelector('.min'), officeMinDot = el('office-min-dot');
+  // Issue #62 (Revisão 2): minimizar/restaurar o escritório reaplica o ponto
+  // e o complemento do aria-label de pendência, que o listener genérico de
+  // ".min" (declarado antes deste bloco, sem acesso a este estado) acabou de sobrescrever.
+  officeMin.addEventListener('click', () => updateRegistryBanner());
+  const registryTotalCount = () => registryDiff.unregistered.length + registryDiff.missing.length;
+  const registryAnsweredCount = () => {
+    let n = 0;
+    registryDiff.unregistered.forEach((a) => { if (registryDecisions.has(a.id)) n++; });
+    registryDiff.missing.forEach((a) => { if (registryDecisions.has(a.id)) n++; });
+    return n;
+  };
+  function roomFreeInfo(id) {
+    const total = desks.filter((D) => D.room === id).length;
+    const free = roomsFullByServer.has(id) ? 0 : desks.filter((D) => D.room === id && !AGENTS.some((a) => a.desk === D)).length;
+    return { total, free };
+  }
+  // Issue #62 (decisão de Hélio, 09/12, comentário na issue): o seletor de
+  // sala só oferece as 4 salas com mesa de trabalho (Sala do Hélio e Lounge
+  // são lugares de espera/descanso, não opção de cadastro). A ocupação vem só
+  // da leitura de `desks`/`AGENTS` já existentes — o modal nunca cria ou
+  // remove mesa, isso é manual, fora da UI.
+  const WORK_ROOMS = ['tech', 'bot', 'areas', 'cowork'];
+  function escapeHtml(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+  function sortByName(list) { return [...list].sort((x, y) => x.name.localeCompare(y.name, 'pt-BR')); }
+  function initialOf(name) { return escapeHtml((name.trim().charAt(0) || '?').toUpperCase()); }
+  // Revisão 2 (Design, 09/12): salas livres primeiro, lotadas depois, cada
+  // chip com um texto só ("Nome (ocupadas/total)", "· lotado" quando cheia).
+  function roomChipsHtml(agentId) {
+    const rooms = WORK_ROOMS.map((id) => {
+      const r = ROOMS[id];
+      const { total, free } = roomFreeInfo(id);
+      const occupied = total - free;
+      return { id, r, total, occupied, full: free <= 0 };
+    });
+    const ordered = [...rooms.filter((x) => !x.full), ...rooms.filter((x) => x.full)];
+    const allFull = rooms.every((x) => x.full);
+    const chips = ordered.map(({ id, r, total, occupied, full }) => {
+      const checked = registryDecisions.get(agentId) === id;
+      const text = full ? `${escapeHtml(r.name)} (${occupied}/${total}) · lotado` : `${escapeHtml(r.name)} (${occupied}/${total})`;
+      const a11y = `${r.name}, ${occupied} de ${total} mesas${full ? ', lotado' : ''}`;
+      return `<label class="chip room-chip${full ? ' is-disabled' : ''}" style="--c:${r.c}"><input type="radio" name="room-${agentId}" value="${id}" aria-label="${escapeHtml(a11y)}"${checked ? ' checked' : ''}${full ? ' disabled' : ''}><i></i><span>${text}</span></label>`;
+    }).join('');
+    return { chips, allFull };
+  }
+  function renderRegistryBody() {
+    regBody.innerHTML = '';
+    if (registryDiff.unregistered.length) {
+      const sec = document.createElement('section'); sec.className = 'reg-group';
+      sec.innerHTML = `<h3>Novos no OpenBot (${registryDiff.unregistered.length})</h3>`;
+      // Revisão 2b (Design, 09/12): a ocupação é a mesma para todo o grupo —
+      // a frase sobre pedir mudança de layout ao Tech aparece uma única vez,
+      // depois do último cartão, nunca repetida por agente.
+      const anyRoomFull = WORK_ROOMS.some((id) => roomFreeInfo(id).free <= 0);
+      sortByName(registryDiff.unregistered).forEach((a) => {
+        const dup = registryDiff.unregistered.filter((x) => x.name === a.name).length > 1;
+        const headId = `reg-head-${a.id}`, qId = `reg-q-${a.id}`;
+        const { chips, allFull } = roomChipsHtml(a.id);
+        const row = document.createElement('div'); row.className = 'reg-row'; row.dataset.agentId = a.id;
+        row.innerHTML = `<div class="reg-head"><span class="reg-avatar" aria-hidden="true">${initialOf(a.name)}</span><div><b id="${headId}">${escapeHtml(a.name)}</b><small>Agente novo no OpenBot</small>${dup ? '<small class="reg-dup">outro agente com o mesmo nome</small>' : ''}</div></div><p class="reg-q" id="${qId}">Em qual sala o ${escapeHtml(a.name)} vai trabalhar?</p><div class="reg-chips" role="radiogroup" aria-labelledby="${headId} ${qId}"${anyRoomFull ? ' aria-describedby="reg-layout-hint"' : ''}>${chips}</div>${allFull ? '<p class="reg-full-hint">Nenhuma sala com mesa livre.</p>' : ''}`;
+        row.querySelectorAll('input[type=radio]').forEach((inp) => inp.addEventListener('change', () => { registryDecisions.set(a.id, inp.value); updateRegistryFooter(); }));
+        sec.append(row);
+      });
+      if (anyRoomFull) {
+        const hint = document.createElement('p'); hint.className = 'reg-layout-hint'; hint.id = 'reg-layout-hint';
+        hint.textContent = 'Para abrir vaga em uma sala lotada, peça ao Tech uma mudança de layout.';
+        sec.append(hint);
+      }
+      regBody.append(sec);
+    }
+    if (registryDiff.missing.length) {
+      const sec = document.createElement('section'); sec.className = 'reg-group';
+      sec.innerHTML = `<h3>Não estão mais no OpenBot (${registryDiff.missing.length})</h3>`;
+      sortByName(registryDiff.missing).forEach((a) => {
+        const roomName = ROOMS[a.room] ? ROOMS[a.room].name : a.room;
+        const dec = registryDecisions.get(a.id);
+        const row = document.createElement('div'); row.className = 'reg-row'; row.dataset.agentId = a.id;
+        row.innerHTML = `<div class="reg-head"><span class="reg-avatar is-muted" aria-hidden="true">${initialOf(a.name)}</span><div><b>${escapeHtml(a.name)}</b><small>Não aparece mais no OpenBot · estava em ${escapeHtml(roomName)}</small></div></div><div class="reg-toggle" role="radiogroup" aria-label="Ação de cadastro para ${escapeHtml(a.name)}"><label class="chip"><input type="radio" name="rm-${a.id}" value="keep"${dec === 'keep' ? ' checked' : ''}>Manter</label><label class="chip"><input type="radio" name="rm-${a.id}" value="remove"${dec === 'remove' ? ' checked' : ''}>Remover do cadastro</label></div>`;
+        row.querySelectorAll('input[type=radio]').forEach((inp) => inp.addEventListener('change', () => { registryDecisions.set(a.id, inp.value); updateRegistryFooter(); }));
+        sec.append(row);
+      });
+      regBody.append(sec);
+    }
+    updateRegistryFooter();
+  }
+  function updateRegistryFooter() {
+    const total = registryTotalCount(), answered = registryAnsweredCount();
+    regCount.textContent = `${answered} de ${total} respondida${total === 1 ? '' : 's'}`;
+    regSave.disabled = answered === 0 || registrySaving;
+    regSave.textContent = registrySaving ? 'Salvando…' : `Salvar ${answered} resposta${answered === 1 ? '' : 's'}`;
+  }
+  // Revisão 2: a faixa só aparece com o diálogo fechado (adiado ou parcial).
+  function updateRegistryBanner() {
+    const total = registryTotalCount();
+    const pending = total > 0 && dlg.hidden;
+    regBanner.hidden = !pending;
+    if (pending) {
+      regBannerText.textContent = registryDiff.missing.length
+        ? `${total} alteraç${total === 1 ? 'ão' : 'ões'} de cadastro pendente${total === 1 ? '' : 's'}`
+        : `${total} agente${total === 1 ? '' : 's'} aguardando cadastro`;
+    }
+    const isMin = el('p-office').classList.contains('is-min');
+    // Revisão 2b (Design, 09/12): o ponto só aparece minimizado — com o
+    // painel aberto a própria faixa já avisa, o ponto duplicava o aviso.
+    officeMinDot.hidden = !(pending && isMin);
+    officeMin.setAttribute('aria-label', (isMin ? 'Restaurar' : 'Minimizar') + ' painel do escritório' + (pending ? `, ${total} cadastro${total === 1 ? '' : 's'} pendente${total === 1 ? '' : 's'}` : ''));
+  }
+  function registryTrapKeydown(e) {
+    if (e.key === 'Escape') { e.preventDefault(); regLater.click(); return; }
+    if (e.key !== 'Tab') return;
+    const focusables = [...dlg.querySelectorAll('button, input:not([disabled])')].filter((n) => n.offsetParent !== null);
+    if (!focusables.length) return;
+    const first = focusables[0], last = focusables[focusables.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  }
+  function openRegistryModal() {
+    if (dlg.hidden) roomsFullByServer.clear(); // janela nova: ocupação volta a vir da cena
+    renderRegistryBody();
+    if (!dlg.hidden) return;
+    scrim.hidden = false; dlg.hidden = false;
+    updateRegistryBanner(); // Revisão 2: nunca junto com o diálogo aberto
+    [...document.body.children].forEach((c) => { if (c !== scrim && c !== dlg) c.setAttribute('inert', ''); });
+    document.addEventListener('keydown', registryTrapKeydown, true);
+    const firstUnanswered = [...dlg.querySelectorAll('.reg-row')].find((row) => !row.querySelector('input:checked'));
+    const target = (firstUnanswered && firstUnanswered.querySelector('input,button')) || regClose;
+    requestAnimationFrame(() => target.focus());
+  }
+  function closeRegistryModal() {
+    if (dlg.hidden) return;
+    scrim.hidden = true; dlg.hidden = true;
+    document.removeEventListener('keydown', registryTrapKeydown, true);
+    [...document.body.children].forEach((c) => c.removeAttribute('inert'));
+    updateRegistryBanner();
+    (regBanner.hidden ? el('p-office') : regBanner).focus();
+  }
+  regLater.onclick = () => closeRegistryModal();
+  regClose.onclick = () => regLater.click();
+  async function saveRegistryDecisions() {
+    if (registrySaving) return;
+    const entries = [...registryDecisions.entries()];
+    if (!entries.length) return;
+    registrySaving = true; updateRegistryFooter();
+    const results = [];
+    for (const [id, value] of entries) {
+      const newAgent = registryDiff.unregistered.find((a) => a.id === id);
+      try {
+        if (newAgent) {
+          const r = await fetch(new URL('api/registry/assign', document.baseURI), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ agentId: id, name: newAgent.name, room: value }) });
+          if (r.status === 409) {
+            roomsFullByServer.add(value);
+            registryDecisions.delete(id); // a escolha some e o chip volta desativado como "lotado"
+            results.push({ id, ok: false, full: true, room: value });
+            continue;
+          }
+          if (!r.ok) throw new Error();
+          results.push({ id, ok: true, kind: 'assign', room: value, name: newAgent.name });
+        } else if (value === 'remove') {
+          const missingAgent = registryDiff.missing.find((a) => a.id === id);
+          const r = await fetch(new URL('api/registry/remove', document.baseURI), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ agentId: id }) });
+          if (!r.ok) throw new Error();
+          results.push({ id, ok: true, kind: 'remove', name: missingAgent.name });
+        } else {
+          results.push({ id, ok: true, kind: 'keep' }); // "Manter": nada a gravar, volta no próximo reload enquanto continuar ausente.
+        }
+      } catch { results.push({ id, ok: false }); }
+    }
+    registrySaving = false;
+    const ok = results.filter((r) => r.ok), failed = results.filter((r) => !r.ok);
+    ok.forEach((r) => {
+      registryDecisions.delete(r.id);
+      registryDiff.unregistered = registryDiff.unregistered.filter((a) => a.id !== r.id);
+      registryDiff.missing = registryDiff.missing.filter((a) => a.id !== r.id);
+    });
+    const fullRooms = [...new Set(failed.filter((r) => r.full).map((r) => ROOMS[r.room].name))];
+    regError.textContent = fullRooms.length
+      ? `${fullRooms.join(', ')} lotou enquanto a janela estava aberta. Escolha outra sala.`
+      : 'Não consegui salvar. Suas escolhas continuam aqui.';
+    regError.hidden = !failed.length;
+    if (!failed.length && registryTotalCount() === 0) closeRegistryModal();
+    else { renderRegistryBody(); updateRegistryBanner(); }
+    if (ok.length === 1 && ok[0].kind !== 'keep') {
+      const r = ok[0];
+      toast(r.kind === 'assign' ? `${r.name} entrou em ${ROOMS[r.room].name}` : `${r.name} saiu do cadastro`);
+      if (r.kind === 'assign') focusRoom(r.room, 650);
+    } else if (ok.length > 1) {
+      toast(`Cadastro atualizado: ${ok.length} alterações`);
+    }
+  }
+  regSave.onclick = saveRegistryDecisions;
+  regBanner.onclick = () => openRegistryModal();
+  function initRegistry(diff) {
+    registryDiff = diff || { unregistered: [], missing: [] };
+    if (registryTotalCount() > 0) openRegistryModal();
+  }
   function applyRealStatus(list) {
     const isFirstLoad = !firstRealApplied;
     // Um agente com problema não pode travar a atualização dos demais (issue #38).
-    list.forEach(({ name, status, avatarHue, avatarColor, activityText, activityAt }) => { try {
-      const a = AGENTS.find((x) => x.name === name);
+    list.forEach(({ id, name, status, avatarHue, avatarColor, activityText, activityAt }) => { try {
+      const a = AGENTS.find((x) => x.openbotId === id);
       if (!a) return;
       applyAvatarColor(a, avatarHue, avatarColor); // issue #41: independente da posição/sala
       applyActivityText(a, activityText, activityAt); // issue #22: idem
@@ -1490,7 +1784,11 @@ if (Q.get('demo') === '1') {
       const res = await fetch(new URL('api/status', document.baseURI), { cache: 'no-store' });
       if (res.ok) {
         const data = await res.json();
-        if (Array.isArray(data.agents) && data.agents.length) applyRealStatus(data.agents);
+        if (Array.isArray(data.agents) && data.agents.length) {
+          syncAgents(data.registry);
+          applyRealStatus(data.agents);
+          if (!registryChecked) { registryChecked = true; initRegistry(data.registryDiff); }
+        }
       }
     } catch { /* bridge/status server fora do ar: mantém a última posição conhecida */ }
     // Revela os agentes depois da 1ª tentativa, com sucesso ou não — senão o
@@ -1616,7 +1914,7 @@ overview(0);
 if (Q.get('focus')) focusRoom(Q.get('focus'), 0);
 if (Q.get('chat')) { openChat(byId[Q.get('chat')], false, true); if (Q.get('chatmin')) minimize('p-chat'); focusAgent(byId[Q.get('chat')]); if (tw) { stepTween(tw.t0 + tw.ms); } }
 if (Q.get('walk')) { const [id, st] = Q.get('walk').split(':'); const a = byId[id]; moveTo(a, st, st === 'working' ? a.work || a.act : 'Aguardando sua aprovação'); const t = +(Q.get('t') || 2.5); for (let i = 0; i < t * 30; i++) a.walk && stepWalk(a, 1 / 30); }
-window.__office = { renderer, scene, camera, controls, AGENTS, POOLS, moveTo, focusRoom, overview, openChat, rotate, setMode: (m) => { mode = m; applyMode(); overview(0); }, get tw() { return tw; }, get followedAgent() { return followedAgent; } };
+window.__office = { renderer, scene, camera, controls, AGENTS, POOLS, desksIn: (room) => desks.filter((D) => D.room === room).length, moveTo, focusRoom, overview, openChat, rotate, setMode: (m) => { mode = m; applyMode(); overview(0); }, get tw() { return tw; }, get followedAgent() { return followedAgent; } };
 
 let last = 0, prev = performance.now();
 renderer.setAnimationLoop((now) => {

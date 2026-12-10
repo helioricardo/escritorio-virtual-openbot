@@ -21,9 +21,9 @@ test('avatarColor de um preset (wine) mapeia para a camisa fixa da tabela', asyn
 });
 
 test('avatarHue sem avatarColor mapeia pelo matiz (hue 150 → WhatsApp)', async ({ page }) => {
-  await mockStatus(page, {}, { 'WhatsApp Orchestrator': { avatarHue: 150, avatarColor: null } });
+  await mockStatus(page, {}, { 'WhatsApp': { avatarHue: 150, avatarColor: null } });
   await page.goto('/');
-  await expect.poll(() => shirtOf(page, 'WhatsApp Orchestrator')).toBe('#3a9f6e');
+  await expect.poll(() => shirtOf(page, 'WhatsApp')).toBe('#3a9f6e');
 });
 
 test('sem avatarHue nem avatarColor, mantém a camisa de exemplo', async ({ page }) => {

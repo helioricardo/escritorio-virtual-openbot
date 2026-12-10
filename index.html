@@ -11,14 +11,16 @@
 <div id="loading" class="loading" role="status" aria-live="polite"><p>Carregando agentes…</p></div>
 
 <!-- Painel flutuante: escritório (contadores, filtros, salas) -->
-<section class="panel office" id="p-office" aria-label="Escritório">
+<section class="panel office" id="p-office" aria-label="Escritório" tabindex="-1">
   <header class="ph">
     <span class="logo" aria-hidden="true">O</span>
     <div class="brand"><b>Escritório OpenBot</b><small id="data-mode" class="demo"><i class="dot demo"></i>Prévia · dados de exemplo</small></div>
     <span class="clock" id="clock"></span>
     <button class="min" data-min="p-office" aria-expanded="true" aria-label="Minimizar painel do escritório">–</button>
+    <span class="reg-dot" id="office-min-dot" hidden aria-hidden="true"></span>
   </header>
   <div class="pbody">
+    <button class="registry-banner" id="registry-banner" type="button" hidden><span id="registry-banner-text"></span><span class="reg-banner-cta" aria-hidden="true">Revisar ›</span></button>
     <div class="counters" role="group" aria-label="Contadores">
       <button class="counter" data-filter="working"><b id="c-working">0</b><span>trabalhando</span></button>
       <button class="counter hot" data-filter="waiting"><b id="c-waiting">0</b><span>precisam de você</span></button>
@@ -67,6 +69,26 @@
   </div>
   <button class="min" data-min="p-cam" aria-expanded="true" aria-label="Minimizar câmera">–</button>
 </nav>
+
+<!-- Fundo escurecido do diálogo de cadastro (issue #62) -->
+<div class="scrim" id="registry-scrim" hidden></div>
+
+<!-- Diálogo: cadastro dinâmico de agentes (issue #62) -->
+<section class="panel registry" id="p-registry" role="dialog" aria-modal="true" aria-labelledby="registry-title" hidden>
+  <header class="ph">
+    <div class="brand"><b id="registry-title">Cadastro de agentes</b><small>O OpenBot mudou desde o último cadastro.</small></div>
+    <button class="x" id="registry-close" aria-label="Fechar e decidir depois">×</button>
+  </header>
+  <div class="pbody" id="registry-body"></div>
+  <footer class="registry-footer">
+    <small id="registry-count" aria-live="polite"></small>
+    <p class="registry-error" id="registry-error" role="alert" hidden>Não consegui salvar. Suas escolhas continuam aqui.</p>
+    <div class="registry-actions">
+      <button class="later" id="registry-later" type="button">Decidir depois</button>
+      <button class="save" id="registry-save" type="button" disabled>Salvar</button>
+    </div>
+  </footer>
+</section>
 
 <!-- Rodapé fixo com todos os agentes -->
 <footer class="dock" aria-label="Agentes">

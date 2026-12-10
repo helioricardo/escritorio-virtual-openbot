@@ -6,9 +6,9 @@
 
 Quem trabalha com vários agentes no OpenBot precisa saber, num relance, quem está trabalhando, quem está parado e — principalmente — quem está esperando uma resposta sua. O escritório virtual transforma esse estado em um lugar: cada agente tem sua mesa, vai para a **Sala do Hélio** quando precisa de você e descansa no **Lounge** quando está sem tarefa. A cena lê o banco do OpenBot em modo somente leitura e se atualiza a cada cinco segundos.
 
-![Visão geral do escritório com os 10 agentes reais: Tech, Design e Dev trabalhando no Tech Team, os demais no Lounge](docs/readme/visao-geral.jpg)
+![Visão geral do escritório com os 10 agentes reais: Tech, Design, Dev e QA trabalhando no Tech Team, Bot na Sala do Bot e os demais no Lounge. No painel, a faixa “1 agente aguardando cadastro · Revisar ›”](docs/readme/visao-geral.jpg)
 
-<sub>Captura com dados reais do OpenBot (commit `4d5380d`, 05/12/2026).</sub>
+<sub>Captura com dados reais do OpenBot (commit `57c78f6`, 10/12/2026). A faixa laranja no painel é o agente X, que existe no OpenBot e ainda não tem sala (ver [Agentes novos e removidos](#agentes-novos-e-removidos-você-decide-no-próprio-escritório)).</sub>
 
 - **Para quem:** quem coordena um time de agentes no OpenBot e quer acompanhar o trabalho sem abrir conversa por conversa.
 - **Como acessar:** os ambientes de [desenvolvimento](https://apps.helioricardo.cloud/escritorio-dev/) e [validação](https://apps.helioricardo.cloud/escritorio-dev/validacao/) são protegidos pelo Cloudflare Access. Para rodar localmente, veja [Como rodar](#como-rodar).
@@ -17,7 +17,7 @@ Quem trabalha com vários agentes no OpenBot precisa saber, num relance, quem es
 
 ### Planta completa e foco por sala
 
-Dez agentes em seis ambientes: Sala do Hélio, Sala do Bot, Lounge, Tech Team, Áreas e Coworking. Dá para alternar entre 3D e 2D, girar 90°, dar zoom e clicar no nome de uma sala para aproximar. Cada agente tem mesa própria e caminha pela planta quando muda de estado.
+Os agentes do cadastro (hoje, dez) em seis ambientes: Sala do Hélio, Sala do Bot, Lounge, Tech Team, Áreas e Coworking. Dá para alternar entre 3D e 2D, girar 90°, dar zoom e clicar no nome de uma sala para aproximar. Cada agente tem mesa própria e caminha pela planta quando muda de estado.
 
 ![Tech Team em foco: Design, Dev e Tech trabalhando nas suas mesas](docs/readme/tech-team.jpg)
 
@@ -33,7 +33,7 @@ Clique (ou toque) num agente — **na planta ou no cartão dele no rodapé** —
 
 O painel da conversa é real: ao abrir um agente, ele carrega as **últimas 40 mensagens** trocadas com ele no OpenBot. Você escreve e envia ali mesmo — **Enter** envia, **Shift+Enter** quebra a linha — e o painel acompanha a entrega passo a passo: “Enviando mensagem…”, “Mensagem na fila…”, “*Agente* está respondendo…” e, por fim, a resposta dele na conversa. Se o envio falhar ou a resposta demorar demais, a falha aparece na própria conversa.
 
-O envio passa por um relay restrito no servidor, que só entrega mensagens aos 10 agentes do escritório e consulta o andamento; o navegador nunca vê o segredo do relay. Com `?demo=1`, a conversa mostra um histórico de exemplo e o envio fica desabilitado.
+O envio passa por um relay restrito no servidor, que só entrega mensagens aos agentes cadastrados no escritório e consulta o andamento; o navegador nunca vê o segredo do relay. Com `?demo=1`, a conversa mostra um histórico de exemplo e o envio fica desabilitado.
 
 ![Conversa real com o DevOps aberta no painel à direita: no topo, a frase de atividade atual dele; abaixo, as últimas mensagens reais do histórico, com horário; no fim, o campo “Escreva para DevOps…” e o botão Enviar. Na cena, o DevOps aparece selecionado na mesa do Tech Team e o cartão dele está destacado no rodapé](docs/readme/conversa-devops.jpg)
 
@@ -84,9 +84,9 @@ Na parede atrás da mesa do Hélio fica um quadro único: uma ilustração da sa
 
 ### Rodapé ordenado: o que pede atenção vem primeiro
 
-Os cartões do rodapé seguem a ordem **aguardando você → trabalhando → sem tarefa**. Quem está sem tarefa aparece esmaecido, mas continua legível e clicável. Um espaço separa os grupos.
+Os cartões do rodapé seguem a ordem **aguardando você → trabalhando → sem tarefa**. Quem está sem tarefa aparece esmaecido, mas continua legível e clicável. Um espaço separa os grupos. Abaixo do nome aparece o cargo do agente, lido do OpenBot, como “Chefe de Gabinete Digital” no Bot.
 
-![Rodapé com Tech, Design e Dev trabalhando à esquerda e Bot, QA e DevOps esmaecidos à direita](docs/readme/rodape.jpg)
+![Rodapé com Bot, Tech, Design, Dev e QA trabalhando à esquerda, cada um com o cargo do OpenBot (Chefe de Gabinete Digital, Tech Lead e Arquiteto de Software, Product Designer UI/UX, Engenheiro de Software, QA e Revisor de Código), e o DevOps esmaecido à direita](docs/readme/rodape.jpg)
 
 ### O que cada agente está fazendo, nas palavras dele
 
@@ -132,9 +132,9 @@ Cada mesa mostra, sozinha, um de três estados:
 
 <sub>No Tech Team, o monitor ligado do DevOps (no centro) e, à esquerda, a mesa do QA, que está no Lounge: monitor apagado e cadeira afastada.</sub>
 
-![Coworking: Curador Digital trabalhando, duas mesas com cadeira afastada (Domus e WhatsApp Orchestrator, no Lounge) e as demais mesas livres, com a cadeira encostada](docs/readme/mesas-coworking.jpg)
+![Coworking com as três mesas dos donos (Curador Digital, Domus e WhatsApp, todos no Lounge) com a cadeira afastada e virada, e as demais mesas livres, com a cadeira encostada](docs/readme/mesas-coworking.jpg)
 
-<sub>No Coworking, os três estados juntos: o Curador Digital trabalhando, duas cadeiras afastadas e viradas (Domus e WhatsApp Orchestrator estão no Lounge) e as mesas livres com a cadeira encostada.</sub>
+<sub>No Coworking, as três mesas com dono estão com a cadeira afastada e virada, porque Curador Digital, Domus e WhatsApp estão no Lounge; as mesas livres têm a cadeira encostada.</sub>
 
 ### Abre já no lugar certo
 
@@ -145,6 +145,28 @@ Cada agente surge direto onde está de fato — na mesa, na Sala do Hélio ou no
 ![Escritório durante o carregamento: a planta 3D completa, sem nenhum agente, e só o selo escuro “Carregando agentes…” no topo, sem painel, controles de câmera ou rodapé](docs/readme/carregando.jpg)
 
 <sub>Carregamento real, com a primeira resposta do status segurada por alguns segundos só para a captura. Quando os dados chegam, a tela fica como na [visão geral](#escritório-virtual-openbot).</sub>
+
+### Agentes novos e removidos: você decide no próprio escritório
+
+A lista de agentes do escritório fica num arquivo de cadastro no repositório (`config/agentes-cadastrados.json`), com a sala, a mesa e a aparência de cada um. Não existe agente “fixo” no código: todos entram na cena pelo mesmo caminho, identificados pelo id do OpenBot. Nome e cargo vêm sempre do OpenBot e são atualizados no cadastro quando mudam lá. A cada carga da página, o escritório compara esse cadastro com os agentes que existem de fato no OpenBot. Se algo mudou, abre no centro da tela o diálogo **“Cadastro de agentes”**, com todas as diferenças juntas:
+
+- **Novos no OpenBot:** agente que existe no OpenBot mas ainda não tem sala. Você escolhe a sala entre **Tech Team, Sala do Bot, Áreas e Coworking**. Cada opção mostra a ocupação, por exemplo “Áreas (1/6)”. Sala cheia continua visível, mas marcada como **“lotado”** e sem poder ser escolhida. O diálogo nunca cria nem remove mesas.
+- **Não estão mais no OpenBot:** agente cadastrado que sumiu do OpenBot. Você escolhe **“Manter”** ou **“Remover do cadastro”**.
+
+Cada agente novo aparece num cartão com a inicial, o nome e a pergunta “Em qual sala o X vai trabalhar?”, sem nenhum código técnico. Dá para responder só uma parte e salvar; o que ficar sem resposta continua pendente. **“Decidir depois”** (ou `Esc`) fecha sem gravar nada e deixa, no topo do painel do escritório, a faixa laranja **“1 agente aguardando cadastro · Revisar ›”**, que reabre o diálogo. Com o painel minimizado, um ponto laranja no botão do painel avisa que há pendência. No próximo reload, ele abre sozinho de novo. Ao salvar, um aviso confirma a mudança, por exemplo “X entrou em Áreas”, e a câmera vai até a sala do agente novo.
+
+O agente novo entra na cena **completo, sem reload**:
+
+- **Mesa:** recebe a primeira mesa livre da sala escolhida, gravada no cadastro. Se a sala lotar enquanto o diálogo está aberto, nada é gravado: aparece “Coworking lotou enquanto a janela estava aberta. Escolha outra sala.” e a opção passa a “lotado”.
+- **Aparência:** pele, cabelo, penteado, óculos, gola e calça saem de uma paleta curada, sorteada a partir do id do agente. O sorteio evita repetir o visual de um agente que já está no escritório, e o resultado fica igual a cada carga.
+- **Cor:** como para todos, a camisa e o ponto de atividade seguem a cor do avatar no OpenBot (ver [Cor real de cada agente](#cor-real-de-cada-agente)).
+- **Uso:** aparece no rodapé, na lista de salas e na conversa como qualquer outro agente.
+
+![Diálogo “Cadastro de agentes” sobre a cena escurecida: cartão do agente novo X, com a inicial num círculo, o texto “Agente novo no OpenBot” e a pergunta “Em qual sala o X vai trabalhar?”. Áreas (1/6) e Coworking (3/10) aparecem primeiro, disponíveis; Tech Team (5/5) · lotado e Sala do Bot (1/1) · lotado aparecem esmaecidas. Abaixo, “0 de 1 respondida” e os botões Decidir depois e Salvar 0 respostas](docs/readme/cadastro-agentes.jpg)
+
+![Painel do escritório depois de “Decidir depois”: abaixo do título, a faixa laranja “1 agente aguardando cadastro · Revisar ›”](docs/readme/cadastro-pendente.jpg)
+
+<sub>Desktop, com dados reais: o agente X já existe no OpenBot e ainda não tem sala. Capturas feitas sem salvar nenhuma escolha.</sub>
 
 ### Desktop, tablet e telefone
 

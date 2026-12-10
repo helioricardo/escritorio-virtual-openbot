@@ -6,6 +6,8 @@ Este documento descreve o código integrado à `main` em **dc000fa**, após o PR
 
 A cena voxel em Three.js apresenta dez agentes em seis ambientes: Sala do Hélio, Sala do Bot, Lounge, Tech Team, Áreas e Coworking. As mesas de origem são: Bot na Sala do Bot; Tech, Design, Dev, QA e DevOps no Tech Team; Financeiro em Áreas; Curador Digital, Domus e WhatsApp Orchestrator no Coworking. A Sala do Hélio abriga a espera; o Lounge, o repouso. O [design do escritório completo](design/escritorio-completo-voxel/DESIGN.md) documenta a referência visual.
 
+Os agentes, suas mesas e aparência estão em `config/agentes-cadastrados.json`; os campos, o estado inicial e a sincronização de nome e cargo com o OpenBot (sempre pelo id) estão em [Cadastro dos agentes](agentes-cadastrados.md).
+
 A interface oferece visão geral, foco em sala ou agente, zoom, rotação de 90°, modos 2D e 3D, filtros por status, painéis minimizáveis e cartões de agentes. Os personagens caminham ao mudar de local. O cabeçalho da conversa usa a função ou equipe cadastrada no personagem; não representa necessariamente a sala atual.
 
 ## Status real: somente leitura

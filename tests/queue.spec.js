@@ -1,13 +1,13 @@
 import { test, expect } from '@playwright/test';
-import { OFFICE_NAMES } from '../server/status-server.mjs';
-import { mockStatusDynamic } from './fixtures/status.mjs';
+import { OFFICE_AGENTS } from '../server/status-server.mjs';
+import { mockStatusLive } from './fixtures/status.mjs';
 
 // Issue #38: Sala do Hélio e Lounge lotados não podem travar a cena. Quem não
 // tem lugar sentado fica em pé na fila; além das posições em pé, entra no selo
 // "+N na fila". O aguardo sempre vence: ninguém fica preso na mesa.
 test.describe.configure({ timeout: 150000 });
 
-const all = (status) => Object.fromEntries(OFFICE_NAMES.map((n) => [n, status]));
+const all = (status) => Object.fromEntries(OFFICE_AGENTS.map(({ name }) => [name, status]));
 const helio = (page) => page.evaluate(() => {
   const { AGENTS, POOLS } = window.__office;
   const P = POOLS.waiting;
@@ -24,7 +24,7 @@ test('10 agentes aguardando: 5 sentados, 3 em pé, +2 no selo, sem erro', async 
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-  await mockStatusDynamic(page, all('queued'));
+  await mockStatusLive(page, all('queued'));
   await page.goto('/');
   await expect.poll(() => helio(page), { timeout: 120000, intervals: [1000] })
     .toEqual({ settled: true, waitingInRoom: 10, seated: 5, standing: 3, overflow: 2 });
@@ -38,7 +38,7 @@ test('10 agentes aguardando: 5 sentados, 3 em pé, +2 no selo, sem erro', async 
 });
 
 test('quando vagam lugares, a fila anda: excesso sobe para em pé e o selo some', async ({ page }) => {
-  const setStatus = await mockStatusDynamic(page, all('queued'));
+  const setStatus = await mockStatusLive(page, all('queued'));
   await page.goto('/');
   await expect.poll(async () => (await helio(page)).overflow, { timeout: 120000, intervals: [1000] }).toBe(2);
   await expect.poll(async () => (await helio(page)).settled, { timeout: 120000, intervals: [1000] }).toBe(true);
@@ -51,7 +51,7 @@ test('quando vagam lugares, a fila anda: excesso sobe para em pé e o selo some'
 });
 
 test('Lounge lotado: o próximo sem tarefa fica em pé, de frente para o café', async ({ page }) => {
-  await mockStatusDynamic(page, all('working'));
+  await mockStatusLive(page, all('working'));
   await page.goto('/?min=all');
   await expect(page.locator('#data-mode')).toContainText('Ao vivo');
   await page.route('**/api/status', (route) => route.abort()); // congela o status real para o teste controlar

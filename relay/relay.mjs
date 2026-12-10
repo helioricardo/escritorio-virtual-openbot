@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { pathToFileURL } from 'node:url';
+import { readAgentRegistry } from '../shared/agent-registry.mjs';
 
 // Issue #21: a API local de automação do OpenBot só escuta em loopback, numa
 // máquina que pode ser diferente da que roda o escritorio-dev/produção. Este
@@ -90,6 +91,16 @@ async function getAutomationDelivery(config, agentId, deliveryId) {
   return { ok: res.ok, status: res.status, body };
 }
 
+// Issue #62: a lista permitida pode vir do arquivo de cadastro versionado
+// (config.agentsFile), relido a cada chamada — igual ao padrão de dbPath em
+// status-server.mjs — para uma sala/agente novo cadastrado por Hélio valer
+// sem reiniciar o relay. Sem agentsFile, cai no Set estático (compatível com
+// RELAY_ALLOWED_AGENT_IDS e com os testes existentes).
+function getAllowedAgentIds(config) {
+  if (!config.agentsFile) return config.allowedAgentIds;
+  return new Set(readAgentRegistry(config.agentsFile).map((entry) => entry.id));
+}
+
 function audit(config, entry) {
   // Nunca inclua segredo/token aqui — só identidade observável (IP de
   // origem), ação e resultado.
@@ -136,7 +147,7 @@ export function createRelayServer(config) {
           sendJson(res, 400, { error: `text é obrigatório (até ${MAX_TEXT_LENGTH} caracteres).` });
           return;
         }
-        if (!cfg.allowedAgentIds.has(agentId)) {
+        if (!getAllowedAgentIds(cfg).has(agentId)) {
           audit(cfg, { action: 'messages.send', result: 'not-allowed', agentId, remoteAddress });
           sendJson(res, 403, { error: 'Agente não está na lista permitida.' });
           return;
@@ -158,7 +169,7 @@ export function createRelayServer(config) {
       const deliveryMatch = req.method === 'GET' && url.pathname.match(/^\/relay\/deliveries\/([^/]+)\/([^/]+)$/);
       if (deliveryMatch) {
         const [, agentId, deliveryId] = deliveryMatch;
-        if (!cfg.allowedAgentIds.has(agentId)) {
+        if (!getAllowedAgentIds(cfg).has(agentId)) {
           audit(cfg, { action: 'deliveries.get', result: 'not-allowed', agentId, remoteAddress });
           sendJson(res, 403, { error: 'Agente não está na lista permitida.' });
           return;
@@ -199,8 +210,15 @@ export function loadConfigFromEnv(env = process.env) {
   const sharedSecret = env.RELAY_SHARED_SECRET_FILE ? readSecretFile(env.RELAY_SHARED_SECRET_FILE) : env.RELAY_SHARED_SECRET;
   if (!sharedSecret) throw new Error('RELAY_SHARED_SECRET_FILE ou RELAY_SHARED_SECRET precisa estar definido.');
 
+  // Issue #62: RELAY_AGENTS_FILE aponta para o mesmo cadastro versionado
+  // (config/agentes-cadastrados.json) que o status-server.mjs lê e escreve —
+  // substitui RELAY_ALLOWED_AGENT_IDS, que fica como alternativa (lista
+  // fixa, exige reinício para mudar) para quem ainda não migrou.
+  const agentsFile = env.RELAY_AGENTS_FILE || '';
   const allowedAgentIds = new Set((env.RELAY_ALLOWED_AGENT_IDS || '').split(',').map((s) => s.trim()).filter(Boolean));
-  if (allowedAgentIds.size === 0) throw new Error('RELAY_ALLOWED_AGENT_IDS precisa listar ao menos um agente.');
+  if (!agentsFile && allowedAgentIds.size === 0) {
+    throw new Error('RELAY_AGENTS_FILE (cadastro versionado) ou RELAY_ALLOWED_AGENT_IDS precisa estar definido.');
+  }
 
   return {
     port: Number(env.RELAY_PORT || 8090),
@@ -208,6 +226,7 @@ export function loadConfigFromEnv(env = process.env) {
     sharedSecret,
     automationUrl,
     automationToken,
+    agentsFile,
     allowedAgentIds,
   };
 }
