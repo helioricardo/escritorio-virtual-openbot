@@ -20,7 +20,6 @@ O mesmo arquivo é lido pelo servidor de status (comparação com o OpenBot), pe
 | `role` | Cargo exibido no card e na conversa. Vem do `title` do agente no OpenBot (ver [Sincronização](#sincronização-com-o-openbot)). |
 | `deskIndex` | Qual mesa da sala o agente ocupa (0 = primeira mesa construída da sala). Todo agente tem. Ver [Mesa de um agente novo](#mesa-de-um-agente-novo). |
 | `items` | Objetos sobre a mesa (lista; a ordem não importa). Ver [Itens de mesa](#itens-de-mesa). |
-| `via` | Regra de rota para sair e entrar na mesa. Ver [Vias](#vias). `null` = vai direto, sem desvio. |
 | `p` | Aparência. Ver [Aparência](#aparência). Um agente novo ganha `p` sorteado uma única vez no cadastro (sem `shirt`), evitando repetir a aparência de outro agente (ver [Aparência sem repetição](#aparência-sem-repetição)). |
 
 ### Estado inicial (fora do cadastro)
@@ -29,7 +28,7 @@ O estado de partida (antes do 1º poll e no modo demonstração `?demo=1`) fica 
 
 ### Mesa de um agente novo
 
-Quando Hélio escolhe a sala de um agente novo no modal, o servidor (`/registry/assign`) grava na entrada a **primeira mesa livre** da sala como `deskIndex` (a menor que nenhuma outra entrada da sala usa; `firstFreeDeskIndex` em `shared/agent-registry.mjs`). Sala sem mesa livre recusa o cadastro (409). Na mesma sala, a mesa não muda; numa troca de sala, o agente ganha a primeira mesa livre da sala nova, e `items`/`via` da mesa antiga saem da entrada. Uma entrada antiga sem `deskIndex` recebe a primeira mesa livre na próxima leitura de `/status`.
+Quando Hélio escolhe a sala de um agente novo no modal, o servidor (`/registry/assign`) grava na entrada a **primeira mesa livre** da sala como `deskIndex` (a menor que nenhuma outra entrada da sala usa; `firstFreeDeskIndex` em `shared/agent-registry.mjs`). Sala sem mesa livre recusa o cadastro (409). Na mesma sala, a mesa não muda; numa troca de sala, o agente ganha a primeira mesa livre da sala nova, e `items` da mesa antiga saem da entrada. Uma entrada antiga sem `deskIndex` recebe a primeira mesa livre na próxima leitura de `/status`. A rota de saída até o corredor nunca é gravada no cadastro: ela depende só da sala, nunca do agente (ver [Vias](#vias)).
 
 O número de mesas de cada sala fica em `DESK_COUNT` (`shared/agent-registry.mjs`); um teste confere que ele bate com as mesas da cena.
 
@@ -60,15 +59,14 @@ A cena recebe o cadastro sincronizado em cada poll e atualiza o nome e o cargo n
 
 ## Vias
 
-| Id | Rota |
-|---|---|
-| `tech` | Tech Team: a fileira de trás sai pelo corredor x = -14.7 |
-| `areas` | Áreas: a fileira de trás sai por x = 2.4 |
-| `cowork` | Coworking: a fileira de trás sai por x = 14.4 |
-| `bot` | Sala do Bot: sai por x = -5.2 |
-| `null` | Sem desvio (ex. mesa do Tech) |
+A rota de saída não é característica do agente: depende só da sala da mesa, nunca entra no cadastro. Cada regra, em `VIA_RULES` (`src/main.js`), já decide pela posição de saída da própria mesa (`exit.z`) se o desvio se aplica — por isso não há exceção por agente nem por mesa.
 
-O arquivo guarda só o id da regra. O cálculo da rota fica em `VIA_RULES`, em `src/main.js`.
+| Sala (`room`) | Rota |
+|---|---|
+| `tech` | Tech Team: a fileira de trás (exit.z > 1.2) sai pelo corredor x = -14.7; a fileira da frente vai direto |
+| `areas` | Áreas: a fileira de trás sai por x = 2.4; a da frente vai direto |
+| `cowork` | Coworking: a fileira de trás sai por x = 14.4; a da frente vai direto |
+| `bot` | Sala do Bot: sai por x = -5.2 |
 
 ## Aparência
 
@@ -105,7 +103,6 @@ Ao cadastrar um agente novo, o servidor evita a mesma combinação de calça, pe
       "role": "Engenheiro de Software",
       "deskIndex": 1,
       "items": ["books", "mug"],
-      "via": "tech",
       "p": { "shirt": "#5c5f92", "longSleeve": true, "pants": "#2e3a4a", "skin": "#e2b48c", "hair": "#2a1d16", "style": "short" }
     }
   }

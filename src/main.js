@@ -9,10 +9,10 @@ import agentRegistryFile from '../config/agentes-cadastrados.json';
 // Issue #62: config/agentes-cadastrados.json é a fonte única de todos os
 // agentes da cena. Todos seguem o mesmo caminho (addAgent(), mais abaixo):
 // o id interno é sempre o id do OpenBot, a mesa vem de profile.deskIndex
-// (índice entre as mesas da sala) e o resto do perfil (role, items, via, p)
+// (índice entre as mesas da sala) e o resto do perfil (role, items, p)
 // também vem do cadastro. Documentação: docs/agentes-cadastrados.md.
 const agentRegistryData = Array.isArray(agentRegistryFile) ? agentRegistryFile : agentRegistryFile.agents || [];
-// Dono de cada mesa, por "sala:deskIndex" — desk() lê itens e via dele.
+// Dono de cada mesa, por "sala:deskIndex" — desk() lê os itens dele.
 const DESK_OWNER = new Map(agentRegistryData
   .filter((e) => typeof e.profile?.deskIndex === 'number')
   .map((e) => [`${e.room}:${e.profile.deskIndex}`, e.profile]));
@@ -271,20 +271,20 @@ const desks = [];
 // ordem em que são construídas abaixo (o servidor grava esse índice na hora
 // do cadastro: a primeira mesa livre da sala).
 function deskAt(room, index) { return desks.filter((d) => d.room === room)[index]; }
-// Regras de rota (profile.via no cadastro): desvio que o agente faz ao sair da
-// mesa até o corredor. JSON não guarda função, então o cadastro guarda o id da
-// regra e este mapa resolve para o cálculo. null = sem desvio.
+// Regras de rota: desvio que o agente faz ao sair da mesa até o corredor,
+// sempre pela sala da mesa (não é característica do agente). Cada regra já
+// cobre sozinha, pela posição de saída (exit.z), as mesas que não precisam de
+// desvio — por isso não há exceção por mesa aqui.
 const VIA_RULES = {
   bot: (e) => [[-5.2, e.z]],
   tech: (e) => (e.z > 1.2 ? [[-14.7, e.z]] : []),
   areas: (e) => (e.z > 1.2 ? [[2.4, e.z]] : []),
   cowork: (e) => (e.z > 1.2 ? [[14.4, e.z]] : []),
 };
-// Mesa sem dono no cadastro usa a regra da própria sala, sem itens.
+// Mesa sem dono no cadastro não tem itens, mas segue a mesma regra de rota da sala.
 function deskSetup(room) {
   const owner = DESK_OWNER.get(`${room}:${desks.filter((D) => D.room === room).length}`);
-  const viaId = owner && 'via' in owner ? owner.via : room;
-  return { items: owner?.items || [], via: viaId ? VIA_RULES[viaId] : null };
+  return { items: owner?.items || [], via: VIA_RULES[room] || null };
 }
 function desk(room, x, z, r, opts = {}) {
   opts = { ...opts, ...deskSetup(room) };

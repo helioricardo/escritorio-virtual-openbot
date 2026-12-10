@@ -11,7 +11,6 @@
         "lamp",
         "mug"
       ],
-      "via": "bot",
       "p": {
         "shirt": "#7b5ea7",
         "pants": "#2c2838",
@@ -34,7 +33,6 @@
         "lamp",
         "mug"
       ],
-      "via": null,
       "p": {
         "shirt": "#4f6f86",
         "pants": "#2e3a4a",
@@ -58,7 +56,6 @@
         "papers",
         "plant"
       ],
-      "via": "tech",
       "p": {
         "shirt": "#d0857a",
         "pants": "#3b3442",
@@ -80,7 +77,6 @@
         "books",
         "mug"
       ],
-      "via": "tech",
       "p": {
         "shirt": "#5c5f92",
         "pants": "#2b2f3a",
@@ -103,7 +99,6 @@
         "papers",
         "lamp"
       ],
-      "via": "tech",
       "p": {
         "shirt": "#d2a253",
         "pants": "#4a4036",
@@ -124,7 +119,6 @@
         "mug",
         "plant"
       ],
-      "via": "tech",
       "p": {
         "shirt": "#6f8f63",
         "pants": "#2f3a2d",
@@ -147,7 +141,6 @@
         "mug",
         "books"
       ],
-      "via": "areas",
       "p": {
         "shirt": "#3f7fbf",
         "pants": "#263445",
@@ -169,7 +162,6 @@
         "books",
         "mug"
       ],
-      "via": "cowork",
       "p": {
         "shirt": "#c25a7c",
         "pants": "#3a2f38",
@@ -191,7 +183,6 @@
         "plant",
         "papers"
       ],
-      "via": "cowork",
       "p": {
         "shirt": "#d9883a",
         "pants": "#3d3a33",
@@ -212,7 +203,6 @@
         "mug",
         "lamp"
       ],
-      "via": "cowork",
       "p": {
         "shirt": "#2f9e63",
         "pants": "#26352c",

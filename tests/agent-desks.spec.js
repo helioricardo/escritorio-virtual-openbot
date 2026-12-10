@@ -37,8 +37,9 @@ test('mesa dos 10 agentes (lida de agentes-cadastrados.json) continua na posiç�
   }
 });
 
-// Issue #62 (6ª rodada): paleta (com a camisa padrão, agora em profile.p.shirt),
-// itens e rota (profile.items/profile.via) dos agentes passaram para o cadastro.
+// Issue #62 (6ª rodada): paleta (com a camisa padrão, agora em profile.p.shirt)
+// e itens (profile.items) dos agentes passaram para o cadastro. A rota nunca
+// foi gravada no cadastro: depende só da sala (VIA_RULES em src/main.js).
 // Os valores abaixo são os literais que estavam hardcoded em src/main.js antes
 // da mudança — a cena tem de continuar exatamente igual.
 const ORIGINAL_P = {

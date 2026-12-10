@@ -516,9 +516,10 @@ export function createStatusServer(options = {}) {
         sendJson(res, 409, { error: `A sala ${room} não tem mesa livre.` });
         return;
       }
-      // Itens e rota (items, via) são da mesa antiga: saem numa troca de sala.
-      // Status não é característica: nunca vai para o cadastro.
-      const { items, via, ...kept } = previous?.profile || {};
+      // Itens da mesa antiga saem numa troca de sala (a rota vem sempre da
+      // sala, não é gravada no cadastro). Status não é característica: nunca
+      // vai para o cadastro.
+      const { items, ...kept } = previous?.profile || {};
       const profile = keepDesk ? { ...previous.profile, deskIndex, p } : { ...kept, deskIndex, p };
       const entries = [...others, { id: agentId, name, room, profile }];
       writeAgentRegistry(registryPath, entries);
