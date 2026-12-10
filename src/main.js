@@ -1554,8 +1554,9 @@ if (Q.get('demo') === '1') {
   // valem como lotadas até a cena receber o agente novo no próximo poll.
   const roomsFullByServer = new Set();
   const scrim = el('registry-scrim'), dlg = el('p-registry'), regBody = el('registry-body');
-  const regCount = el('registry-count'), regError = el('registry-error');
+  const regCount = el('registry-count'), regError = el('registry-error'), regInfo = el('registry-info');
   const regLater = el('registry-later'), regSave = el('registry-save'), regClose = el('registry-close');
+  let regLaterIsClose = false; // 10/12: vira "Fechar" quando só resta o aviso de "já cadastrado".
   const regBanner = el('registry-banner'), regBannerText = el('registry-banner-text');
   const officeMin = el('p-office').querySelector('.min'), officeMinDot = el('office-min-dot');
   // Issue #62 (Revisão 2): minimizar/restaurar o escritório reaplica o ponto
@@ -1604,6 +1605,7 @@ if (Q.get('demo') === '1') {
   }
   function renderRegistryBody() {
     regBody.innerHTML = '';
+    regLaterIsClose = false; regInfo.hidden = true;
     if (registryDiff.unregistered.length) {
       const sec = document.createElement('section'); sec.className = 'reg-group';
       sec.innerHTML = `<h3>Novos no OpenBot (${registryDiff.unregistered.length})</h3>`;
@@ -1647,6 +1649,8 @@ if (Q.get('demo') === '1') {
     regCount.textContent = `${answered} de ${total} respondida${total === 1 ? '' : 's'}`;
     regSave.disabled = answered === 0 || registrySaving;
     regSave.textContent = registrySaving ? 'Salvando…' : `Salvar ${answered} resposta${answered === 1 ? '' : 's'}`;
+    regSave.hidden = regLaterIsClose;
+    regLater.textContent = regLaterIsClose ? 'Fechar' : 'Decidir depois';
   }
   // Revisão 2: a faixa só aparece com o diálogo fechado (adiado ou parcial).
   function updateRegistryBanner() {
@@ -1695,6 +1699,25 @@ if (Q.get('demo') === '1') {
   }
   regLater.onclick = () => closeRegistryModal();
   regClose.onclick = () => regLater.click();
+  // 10/12: um fetch de /registry/assign ou /registry/remove pode falhar (rede,
+  // conexão caindo atrás de um refresh lento — issue #78) mesmo com a escrita
+  // já concluída no servidor. Antes de tratar como falha de verdade, confere
+  // o cadastro real (GET /api/status, sem custo — devolve o cache em memória)
+  // para distinguir "não salvou" de "já estava salvo assim".
+  async function fetchRegistrySnapshot() {
+    try {
+      const r = await fetch(new URL('api/status', document.baseURI), { cache: 'no-store' });
+      if (!r.ok) return null;
+      const data = await r.json();
+      return Array.isArray(data.registry) ? data.registry : null;
+    } catch { return null; }
+  }
+  async function alreadyApplied(id, room) {
+    const registry = await fetchRegistrySnapshot();
+    if (!registry) return false;
+    const entry = registry.find((e) => e.id === id);
+    return room === 'remove' ? !entry : !!entry && entry.room === room;
+  }
   async function saveRegistryDecisions() {
     if (registrySaving) return;
     const entries = [...registryDecisions.entries()];
@@ -1703,6 +1726,7 @@ if (Q.get('demo') === '1') {
     const results = [];
     for (const [id, value] of entries) {
       const newAgent = registryDiff.unregistered.find((a) => a.id === id);
+      const name = newAgent?.name || registryDiff.missing.find((a) => a.id === id)?.name;
       try {
         if (newAgent) {
           const r = await fetch(new URL('api/registry/assign', document.baseURI), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ agentId: id, name: newAgent.name, room: value }) });
@@ -1722,10 +1746,16 @@ if (Q.get('demo') === '1') {
         } else {
           results.push({ id, ok: true, kind: 'keep' }); // "Manter": nada a gravar, volta no próximo reload enquanto continuar ausente.
         }
-      } catch { results.push({ id, ok: false }); }
+      } catch {
+        if (await alreadyApplied(id, newAgent ? value : 'remove')) {
+          results.push({ id, ok: true, already: true, kind: newAgent ? 'assign' : 'remove', room: value, name });
+        } else {
+          results.push({ id, ok: false });
+        }
+      }
     }
     registrySaving = false;
-    const ok = results.filter((r) => r.ok), failed = results.filter((r) => !r.ok);
+    const ok = results.filter((r) => r.ok), failed = results.filter((r) => !r.ok), already = ok.filter((r) => r.already);
     ok.forEach((r) => {
       registryDecisions.delete(r.id);
       registryDiff.unregistered = registryDiff.unregistered.filter((a) => a.id !== r.id);
@@ -1736,14 +1766,28 @@ if (Q.get('demo') === '1') {
       ? `${fullRooms.join(', ')} lotou enquanto a janela estava aberta. Escolha outra sala.`
       : 'Não consegui salvar. Suas escolhas continuam aqui.';
     regError.hidden = !failed.length;
-    if (!failed.length && registryTotalCount() === 0) closeRegistryModal();
-    else { renderRegistryBody(); updateRegistryBanner(); }
-    if (ok.length === 1 && ok[0].kind !== 'keep') {
+    if (!failed.length && !already.length && registryTotalCount() === 0) {
+      closeRegistryModal();
+    } else {
+      renderRegistryBody(); updateRegistryBanner();
+      // O aviso de "já cadastrado" é informativo, não um erro a corrigir: se
+      // não sobrou mais nada para responder, a única ação que faz sentido é
+      // fechar — renderRegistryBody() já limpou regInfo/regLaterIsClose acima.
+      if (already.length) {
+        const names = [...new Set(already.map((r) => r.name))].join(', ');
+        regInfo.textContent = already.length === 1
+          ? `${names} já estava cadastrado no servidor — nada para salvar.`
+          : `${names} já estavam cadastrados no servidor — nada para salvar.`;
+        regInfo.hidden = false;
+        if (!failed.length && registryTotalCount() === 0) { regLaterIsClose = true; updateRegistryFooter(); }
+      }
+    }
+    if (ok.length === 1 && ok[0].kind !== 'keep' && !ok[0].already) {
       const r = ok[0];
       toast(r.kind === 'assign' ? `${r.name} entrou em ${ROOMS[r.room].name}` : `${r.name} saiu do cadastro`);
       if (r.kind === 'assign') focusRoom(r.room, 650);
-    } else if (ok.length > 1) {
-      toast(`Cadastro atualizado: ${ok.length} alterações`);
+    } else if (ok.length > already.length + (ok.some((r) => r.kind === 'keep') ? 1 : 0) && ok.length - already.length > 1) {
+      toast(`Cadastro atualizado: ${ok.length - already.length} alterações`);
     }
   }
   regSave.onclick = saveRegistryDecisions;

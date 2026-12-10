@@ -349,6 +349,19 @@ export function readAgentMessages(dbPath, requestedId, limit = 40) {
 // mais no OpenBot (`missing`). `registry` (issue #62, 2ª rodada) viaja os
 // próprios cadastros (id/name/room) — a UI precisa disso para montar o
 // avatar/mesa de cada agente cadastrado.
+// Monta o payload de /status a partir de agentes já lidos (sem tocar o
+// banco) — usado tanto pelo refresh() periódico quanto, direto, por quem já
+// tem os sinais em mãos (ver poll() e os handlers de escrita do cadastro).
+function buildStatus(agents, registryEntries) {
+  return {
+    type: 'agent.status',
+    at: new Date().toISOString(),
+    agents: computeStatuses(agents, registryEntries),
+    registry: registryEntries,
+    registryDiff: diffAgentRegistry(registryEntries, agents),
+  };
+}
+
 function refresh(dbPath, registryPath) {
   try {
     if (!dbPath) throw new Error('OPENBOT_DB_PATH não definido');
@@ -359,15 +372,10 @@ function refresh(dbPath, registryPath) {
     const synced = syncRegistryFromOpenBot(readAgentRegistry(registryPath), agents);
     const { entries: registryEntries, changed } = fillMissingDeskIndexes(synced.entries);
     if (synced.changed || changed) writeAgentRegistry(registryPath, registryEntries);
-    return {
-      type: 'agent.status',
-      at: new Date().toISOString(),
-      agents: computeStatuses(agents, registryEntries),
-      registry: registryEntries,
-      registryDiff: diffAgentRegistry(registryEntries, agents),
-    };
+    return { agents, status: buildStatus(agents, registryEntries) };
   } catch (err) {
-    return { type: 'agent.status', at: new Date().toISOString(), agents: [], registry: [], registryDiff: { unregistered: [], missing: [] }, error: String(err?.message || err) };
+    const status = { type: 'agent.status', at: new Date().toISOString(), agents: [], registry: [], registryDiff: { unregistered: [], missing: [] }, error: String(err?.message || err) };
+    return { agents: [], status };
   }
 }
 
@@ -414,8 +422,17 @@ export function createStatusServer(options = {}) {
   });
 
   let cache = { type: 'agent.status', at: new Date().toISOString(), agents: [], registryDiff: { unregistered: [], missing: [] } };
+  // Últimos sinais crus do OpenBot (id/name/title/...), do poll mais recente
+  // — para os handlers de /registry/assign e /registry/remove responderem
+  // com um status correto sem precisar esperar um novo readAgentPhases()
+  // (bug ativo, 10/12: essa consulta pode levar ~24s no banco real — issue
+  // #78 — e travava a resposta de uma escrita já concluída com sucesso,
+  // fazendo a UI achar que não salvou).
+  let lastAgents = [];
   const poll = () => {
-    cache = refresh(dbPath, registryPath);
+    const result = refresh(dbPath, registryPath);
+    lastAgents = result.agents;
+    cache = result.status;
   };
   poll();
   const timer = setInterval(poll, pollMs);
@@ -523,8 +540,13 @@ export function createStatusServer(options = {}) {
       const profile = keepDesk ? { ...previous.profile, deskIndex, p } : { ...kept, deskIndex, p };
       const entries = [...others, { id: agentId, name, room, profile }];
       writeAgentRegistry(registryPath, entries);
-      poll();
+      // A escrita já está em disco: responde com o status montado a partir
+      // dela e dos últimos sinais conhecidos (sem reconsultar o banco), e só
+      // então faz um refresh() completo fora do caminho da resposta — se
+      // ficar lento (#78), quem já tinha salvo não vê mais "falha".
+      cache = buildStatus(lastAgents, entries);
       sendJson(res, 200, cache);
+      setImmediate(poll);
       return;
     }
 
@@ -545,8 +567,9 @@ export function createStatusServer(options = {}) {
       }
       const entries = readAgentRegistry(registryPath).filter((entry) => entry.id !== agentId);
       writeAgentRegistry(registryPath, entries);
-      poll();
+      cache = buildStatus(lastAgents, entries);
       sendJson(res, 200, cache);
+      setImmediate(poll);
       return;
     }
 
