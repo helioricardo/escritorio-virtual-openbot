@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 
 const ROOM_NAMES = ['Sala do Hélio', 'Sala do Bot', 'Lounge', 'Tech Team', 'Áreas', 'Coworking'];
-const AGENT_NAMES = ['Bot', 'Tech', 'Design', 'Dev', 'QA', 'DevOps', 'Financeiro', 'Curador Digital', 'Domus', 'WhatsApp Orchestrator'];
+const AGENT_NAMES = ['Bot', 'Tech', 'Design', 'Dev', 'QA', 'DevOps', 'Financeiro', 'Curador Digital', 'Domus', 'WhatsApp'];
 
 test('apresenta as 6 salas e os 10 agentes com nome e status sempre visíveis', async ({ page }) => {
   await page.goto('/');

@@ -38,7 +38,7 @@ test.describe('janela de conversa (#p-chat) conectada ao relay', () => {
     const holdSend = new Promise((resolve) => { releaseSend = resolve; });
     const history = [{ id: '1', role: 'assistant', text: 'Pronto para ajudar.', createdAt: '2026-12-06T12:00:00Z' }];
 
-    await page.route('**/api/agents/Dev/messages', async (route) => {
+    await page.route('**/api/agents/agent-e2936f9f-b8ca-4be5-9da1-46de14e7ab7c/messages', async (route) => {
       if (route.request().method() === 'GET') {
         await route.fulfill({
           status: 200,
@@ -56,7 +56,7 @@ test.describe('janela de conversa (#p-chat) conectada ao relay', () => {
       });
     });
 
-    await page.route('**/api/agents/Dev/deliveries/deliv-99', async (route) => {
+    await page.route('**/api/agents/agent-e2936f9f-b8ca-4be5-9da1-46de14e7ab7c/deliveries/deliv-99', async (route) => {
       if (!completed) {
         await holdRunning;
         await route.fulfill({
@@ -123,7 +123,7 @@ test.describe('janela de conversa (#p-chat) conectada ao relay', () => {
 
   test('exibe erro amigável quando o envio falha no servidor', async ({ page }) => {
     await mockStatus(page);
-    await page.route('**/api/agents/Dev/messages', async (route) => {
+    await page.route('**/api/agents/agent-e2936f9f-b8ca-4be5-9da1-46de14e7ab7c/messages', async (route) => {
       if (route.request().method() === 'GET') {
         await route.fulfill({
           status: 200,

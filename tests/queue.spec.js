@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { OFFICE_NAMES } from '../server/status-server.mjs';
+import { OFFICE_AGENTS } from '../server/status-server.mjs';
 import { mockStatusDynamic } from './fixtures/status.mjs';
 
 // Issue #38: Sala do Hélio e Lounge lotados não podem travar a cena. Quem não
@@ -7,7 +7,7 @@ import { mockStatusDynamic } from './fixtures/status.mjs';
 // "+N na fila". O aguardo sempre vence: ninguém fica preso na mesa.
 test.describe.configure({ timeout: 150000 });
 
-const all = (status) => Object.fromEntries(OFFICE_NAMES.map((n) => [n, status]));
+const all = (status) => Object.fromEntries(OFFICE_AGENTS.map(({ name }) => [name, status]));
 const helio = (page) => page.evaluate(() => {
   const { AGENTS, POOLS } = window.__office;
   const P = POOLS.waiting;

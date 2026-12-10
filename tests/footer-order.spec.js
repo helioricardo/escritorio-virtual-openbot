@@ -17,7 +17,7 @@ test('ordem dos cards: aguardando → trabalhando → sem tarefa (dados de exemp
   const names = await page.locator('#cards .card b').allTextContents();
   // Exemplo (src/main.js AGENTS): QA e Financeiro aguardam; DevOps e Domus
   // estão sem tarefa; os demais seis trabalham.
-  expect(names).toEqual(['QA', 'Financeiro', 'Bot', 'Tech', 'Design', 'Dev', 'Curador Digital', 'WhatsApp Orchestrator', 'DevOps', 'Domus']);
+  expect(names).toEqual(['QA', 'Financeiro', 'Bot', 'Tech', 'Design', 'Dev', 'Curador Digital', 'WhatsApp', 'DevOps', 'Domus']);
 });
 
 test('cards sem tarefa ficam com a classe "rest" (esmaecido); aguardando e trabalhando não', async ({ page }) => {
@@ -61,7 +61,7 @@ test('com 2 aguardando, 2 trabalhando e o resto sem tarefa, a ordem é aguardand
   await mockStatusDynamic(page, {
     QA: 'queued', Financeiro: 'queued',
     Dev: 'working', Tech: 'working',
-    Bot: 'ready', Design: 'ready', DevOps: 'ready', 'Curador Digital': 'ready', Domus: 'ready', 'WhatsApp Orchestrator': 'ready',
+    Bot: 'ready', Design: 'ready', DevOps: 'ready', 'Curador Digital': 'ready', Domus: 'ready', 'WhatsApp': 'ready',
   });
   await page.goto('/');
   await expect.poll(() => page.evaluate(() => window.__office.AGENTS.every((a) => !a.walk))).toBe(true);

@@ -642,17 +642,35 @@ function activityIconColor(a, st) {
 // ---------- agentes (aparência, status e atividades: EXEMPLOS) ----------
 const STATUS = { working: { label: 'Trabalhando', c: '#1f9e94' }, waiting: { label: 'Precisa de você', c: '#e08a2c' }, idle: { label: 'Sem tarefa', c: '#8a93a0' }, walking: { label: 'A caminho', c: '#5b7bd5' } };
 // Issue #62: os 9 fixos (entradas do cadastro com profile.slug) são montados
-// a partir de config/agentes-cadastrados.json — característica (profile) +
-// placeholders de status (status) juntados num objeto só, como antes.
+// a partir de config/agentes-cadastrados.json, que só guarda característica
+// (profile). Status NÃO é característica: o estado inicial de cada fixo
+// (antes do 1º poll e no modo demonstração ?demo=1) mora aqui, em
+// INITIAL_STATE, pelo slug; o poll de /status sobrescreve tudo ao vivo.
+// Dinâmicos e slugs sem entrada nascem em NEUTRAL_START (sem tarefa).
 // p.shirt no cadastro é só a camisa PADRÃO: a cor real do OpenBot a substitui
 // ao vivo assim que chega (#41, applyAvatarColor). longSleeve = manga igual à
 // camisa, mesma convenção dos dinâmicos (sleeve === shirt compartilha o
 // material, então a manga acompanha a recoloração ao vivo).
+// Documentação dos campos: docs/agentes-cadastrados.md.
+const NEUTRAL_START = { status: 'idle', act: '' };
+const INITIAL_STATE = {
+  bot: { status: 'working', act: 'Coordenando as equipes' },
+  tech: { status: 'working', act: 'Revisando plano' },
+  design: { status: 'working', act: 'Desenhando telas' },
+  dev: { status: 'working', act: 'Escrevendo código' },
+  qa: { status: 'waiting', act: 'Aguardando sua aprovação', work: 'Testando entrega' },
+  devops: { status: 'idle', act: '', work: 'Ajustando deploy' },
+  financeiro: { status: 'waiting', act: 'Aguardando sua autorização', work: 'Conciliando lançamentos' },
+  curador: { status: 'working', act: 'Organizando notas' },
+  domus: { status: 'idle', act: '', work: 'Verificando a casa' },
+  whatsapp: { status: 'working', act: 'Respondendo mensagens' },
+};
+const startStateOf = (slug) => ({ ...(INITIAL_STATE[slug] || NEUTRAL_START) });
 function fixedAgent(entry) {
   const { slug, role, deskIndex, p: saved } = entry.profile;
   const { longSleeve, ...p } = saved;
   if (longSleeve) p.sleeve = p.shirt;
-  return { id: slug, name: entry.name, role, home: entry.room, ...entry.status, p, desk: deskAt(entry.room, deskIndex) };
+  return { id: slug, openbotId: entry.id, name: entry.name, role, home: entry.room, ...startStateOf(slug), p, desk: deskAt(entry.room, deskIndex) };
 }
 const AGENTS = agentRegistryData.filter((e) => e.profile?.slug).map(fixedAgent);
 const byId = Object.fromEntries(AGENTS.map((a) => [a.id, a]));
@@ -1159,16 +1177,17 @@ function freeDeskIn(room) {
 // caminhada normal — nenhuma lógica de caminhada específica para dinâmicos.
 // Sala cheia (corrida rara entre o cadastro e este poll): desk fica undefined,
 // o agente entra sem mesa própria (fica só nas filas de espera/lounge) em vez
-// de travar a cena; o próximo poll tenta de novo (nome ainda não bate em AGENTS).
+// de travar a cena; o próximo poll tenta de novo (id ainda não está em AGENTS).
+// O vínculo com o OpenBot é sempre o id; o nome só aparece na tela.
 function addDynamicAgent(entry) {
-  if (!entry?.name || AGENTS.some((a) => a.name === entry.name)) return;
+  if (!entry?.id || AGENTS.some((a) => a.openbotId === entry.id)) return;
   const home = entry.room, desk = freeDeskIn(home);
   if (!desk) { console.warn(`Issue #62: sem mesa livre em "${home}" para "${entry.name}" ainda — tenta no próximo poll.`); return; }
-  const saved = entry.profile?.p || entry.p || generatePalette(entry.id || entry.name);
-  const shirt = shirtFallback(entry.id || entry.name);
+  const saved = entry.profile?.p || entry.p || generatePalette(entry.id);
+  const shirt = shirtFallback(entry.id);
   const p = { shirt, pants: saved.pants, skin: saved.skin, hair: saved.hair, style: saved.style, glasses: saved.glasses, collar: saved.collar };
   if (saved.longSleeve) p.sleeve = p.shirt;
-  const a = { id: entry.id, name: entry.name, role: ROOMS[home]?.name || home, home, status: 'idle', act: '', desk, p };
+  const a = { id: entry.id, openbotId: entry.id, name: entry.name, role: entry.profile?.role || ROOMS[home]?.name || home, home, status: 'idle', act: '', desk, p };
   a.sit = sitFigure(a.p); a.stand = standFigure(a.p);
   for (const f of [a.sit.g, a.stand.g]) f.traverse((o) => { if (o.isMesh) { o.userData.agent = a; clickables.push(o); } });
   a.tag = document.createElement('div'); a.tag.className = 'tag';
@@ -1189,6 +1208,19 @@ function addDynamicAgent(entry) {
 function syncDynamicAgents(registryEntries) {
   if (!Array.isArray(registryEntries)) return;
   registryEntries.forEach(addDynamicAgent);
+  registryEntries.forEach(refreshNameAndRole);
+}
+// Nome e cargo vêm do OpenBot (o servidor grava no cadastro a cada sessão).
+// Aqui só atualiza o texto na tela, casando pelo id.
+function refreshNameAndRole(entry) {
+  const a = entry?.id && AGENTS.find((x) => x.openbotId === entry.id);
+  if (!a) return;
+  const role = entry.profile?.role || a.role;
+  if (entry.name && (entry.name !== a.name || role !== a.role)) {
+    a.name = entry.name; a.role = role;
+    a.tag.querySelector('.pill span').textContent = a.name;
+    if (chatAgent === a) { el('chat-name').textContent = a.name; el('chat-role').textContent = a.role; }
+  }
 }
 
 // Conversa (issue #61: histórico real + envio via relay fora de ?demo=1).
@@ -1199,8 +1231,8 @@ let chatHistory;
 // Issue #68: a conversa abre rolada pro final; novas mensagens mantêm o
 // scroll no final, a menos que o usuário tenha rolado pra cima de propósito.
 let chatStickToBottom = true;
-const chatSessionMsgs = new Map(); // agent.name -> mensagens locais
-const chatDeliveries = new Map(); // agent.name -> { deliveryId, status }
+const chatSessionMsgs = new Map(); // agent.openbotId -> mensagens locais
+const chatDeliveries = new Map(); // agent.openbotId -> { deliveryId, status }
 
 function formatMsgTime(iso) {
   if (!iso) return 'agora';
@@ -1242,7 +1274,7 @@ function renderChatMessages(a) {
   const projectedDeliveries = new Map(baseMessages
     .filter((message) => message.role === 'user' && message.deliveryId)
     .map((message) => [message.deliveryId, message]));
-  const localMessages = (chatSessionMsgs.get(a.name) || []).filter((message) => {
+  const localMessages = (chatSessionMsgs.get(a.openbotId) || []).filter((message) => {
     const projected = projectedDeliveries.get(message.deliveryId);
     if (!projected || message.error) return true;
     if (message.role === 'user') return false;
@@ -1258,7 +1290,7 @@ function renderChatMessages(a) {
   } else {
     all.forEach((m) => appendChatMessage(msgs, m));
   }
-  const delivery = chatDeliveries.get(a.name);
+  const delivery = chatDeliveries.get(a.openbotId);
   if (delivery) {
     appendChatMessage(msgs, { role: 'assistant', text: deliveryLabel(a, delivery.status), pending: true });
   }
@@ -1286,7 +1318,7 @@ function syncChatControls(a) {
     hint.textContent = 'Modo demonstração · envio desabilitado';
     return;
   }
-  const delivery = a ? chatDeliveries.get(a.name) : null;
+  const delivery = a ? chatDeliveries.get(a.openbotId) : null;
   if (delivery) {
     sendBtn.disabled = true;
     sendBtn.setAttribute('aria-disabled', 'true');
@@ -1303,7 +1335,7 @@ async function loadChatHistory(a) {
   chatHistory = history;
   renderChatMessages(a);
   try {
-    const res = await fetch(apiUrl(`api/agents/${encodeURIComponent(a.name)}/messages`), { cache: 'no-store' });
+    const res = await fetch(apiUrl(`api/agents/${encodeURIComponent(a.openbotId)}/messages`), { cache: 'no-store' });
     const data = await res.json();
     if (res.ok) {
       history.messages = Array.isArray(data?.messages) ? data.messages : [];
@@ -1317,16 +1349,16 @@ async function loadChatHistory(a) {
   if (chatHistory === history) renderChatMessages(a);
 }
 
-function pushSessionMsg(agentName, msg) {
-  const list = chatSessionMsgs.get(agentName) || [];
+function pushSessionMsg(agentId, msg) {
+  const list = chatSessionMsgs.get(agentId) || [];
   list.push(msg);
-  chatSessionMsgs.set(agentName, list);
+  chatSessionMsgs.set(agentId, list);
 }
 
 function finishDeliveryUI(a, msg) {
-  const delivery = chatDeliveries.get(a.name);
-  chatDeliveries.delete(a.name);
-  pushSessionMsg(a.name, { ...msg, deliveryId: delivery?.deliveryId });
+  const delivery = chatDeliveries.get(a.openbotId);
+  chatDeliveries.delete(a.openbotId);
+  pushSessionMsg(a.openbotId, { ...msg, deliveryId: delivery?.deliveryId });
   if (chatAgent === a) {
     renderChatMessages(a);
     syncChatControls(a);
@@ -1340,7 +1372,7 @@ async function pollDelivery(a, deliveryId) {
     await new Promise((r) => setTimeout(r, 1200));
     try {
       const res = await fetch(
-        apiUrl(`api/agents/${encodeURIComponent(a.name)}/deliveries/${encodeURIComponent(deliveryId)}`),
+        apiUrl(`api/agents/${encodeURIComponent(a.openbotId)}/deliveries/${encodeURIComponent(deliveryId)}`),
         { cache: 'no-store', signal: AbortSignal.timeout(12_000) },
       );
       const data = await res.json().catch(() => null);
@@ -1356,7 +1388,7 @@ async function pollDelivery(a, deliveryId) {
         finishDeliveryUI(a, { role: 'assistant', text: data.error || 'O agente não conseguiu concluir a resposta.', error: true, createdAt: new Date().toISOString() });
         return;
       }
-      const cur = chatDeliveries.get(a.name);
+      const cur = chatDeliveries.get(a.openbotId);
       if (cur && cur.deliveryId === deliveryId && data?.status && cur.status !== data.status) {
         cur.status = data.status;
         if (chatAgent === a) {
@@ -1375,24 +1407,24 @@ async function pollDelivery(a, deliveryId) {
 async function sendChatMessage() {
   if (isDemo || !chatAgent) return;
   const a = chatAgent;
-  if (chatDeliveries.has(a.name)) return;
+  if (chatDeliveries.has(a.openbotId)) return;
   const input = el('chat-text');
   const text = input.value.trim();
   if (!text) return;
 
   input.value = '';
   const delivery = { deliveryId: null, status: 'sending' };
-  chatDeliveries.set(a.name, delivery);
+  chatDeliveries.set(a.openbotId, delivery);
   syncChatControls(a);
 
   const message = { role: 'user', text, createdAt: new Date().toISOString() };
-  pushSessionMsg(a.name, message);
+  pushSessionMsg(a.openbotId, message);
   el('chat-announcement').textContent = '';
   renderChatMessages(a);
 
   let error;
   try {
-    const res = await fetch(apiUrl(`api/agents/${encodeURIComponent(a.name)}/messages`), {
+    const res = await fetch(apiUrl(`api/agents/${encodeURIComponent(a.openbotId)}/messages`), {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ text }),
@@ -1746,8 +1778,8 @@ if (Q.get('demo') === '1') {
   function applyRealStatus(list) {
     const isFirstLoad = !firstRealApplied;
     // Um agente com problema não pode travar a atualização dos demais (issue #38).
-    list.forEach(({ name, status, avatarHue, avatarColor, activityText, activityAt }) => { try {
-      const a = AGENTS.find((x) => x.name === name);
+    list.forEach(({ id, name, status, avatarHue, avatarColor, activityText, activityAt }) => { try {
+      const a = AGENTS.find((x) => x.openbotId === id);
       if (!a) return;
       applyAvatarColor(a, avatarHue, avatarColor); // issue #41: independente da posição/sala
       applyActivityText(a, activityText, activityAt); // issue #22: idem

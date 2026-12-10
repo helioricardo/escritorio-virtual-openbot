@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { readFileSync } from 'node:fs';
-import { createStatusServer, readAgentMessages } from './status-server.mjs';
+import { computeStatuses, createStatusServer, readAgentMessages } from './status-server.mjs';
 
 function buildChatFixtureDb(dbPath) {
   const db = new Database(dbPath);
@@ -32,7 +32,7 @@ function buildChatFixtureDb(dbPath) {
   db.prepare('INSERT INTO projection_agents (agent_id, sort_order, agent_json) VALUES (?, ?, ?)').run(
     'agent-wpp-1',
     1,
-    JSON.stringify({ name: 'WhatsApp Orchestrator' }),
+    JSON.stringify({ name: 'WhatsApp Orchestrator', title: 'Orquestrador de WhatsApp' }),
   );
 
   // Dev: thread principal + thread de canal (não deve vazar para a conversa direta)
@@ -184,8 +184,8 @@ test('readAgentMessages lê apenas a thread principal do agente e filtra comment
   const dbPath = join(dir, 'openbot.db');
   try {
     buildChatFixtureDb(dbPath);
-    const devHistory = readAgentMessages(dbPath, 'Dev');
-    assert.equal(devHistory.agent, 'Dev');
+    const devHistory = readAgentMessages(dbPath, 'agent-dev-1');
+    assert.equal(devHistory.agent, 'agent-dev-1');
     assert.deepEqual(
       devHistory.messages.map((m) => ({ role: m.role, text: m.text })),
       [
@@ -194,7 +194,7 @@ test('readAgentMessages lê apenas a thread principal do agente e filtra comment
       ],
     );
 
-    const wppHistory = readAgentMessages(dbPath, 'WhatsApp Orchestrator');
+    const wppHistory = readAgentMessages(dbPath, 'agent-wpp-1');
     assert.deepEqual(
       wppHistory.messages.map((m) => ({ role: m.role, text: m.text })),
       [{ role: 'assistant', text: 'Olá da thread principal' }],
@@ -210,27 +210,27 @@ test('histórico fica vazio quando o agente tem apenas uma conversa secundária'
     db.prepare('DELETE FROM projection_threads WHERE thread_id = ?').run('openbot-thread-agent-wpp-1');
     db.close();
 
-    const res = await fetch(`${url}/agents/WhatsApp%20Orchestrator/messages`);
+    const res = await fetch(`${url}/agents/agent-wpp-1/messages`);
     assert.equal(res.status, 200);
-    assert.deepEqual(await res.json(), { agent: 'WhatsApp Orchestrator', threadId: null, messages: [] });
+    assert.deepEqual(await res.json(), { agent: 'agent-wpp-1', threadId: null, messages: [] });
   });
 });
 
-test('GET /agents/:name/messages retorna histórico do agente e 404 para agente desconhecido', async () => {
+test('GET /agents/:id/messages retorna histórico do agente e 404 para agente desconhecido', async () => {
   await withServer(null, async ({ url }) => {
-    const res = await fetch(`${url}/agents/WhatsApp%20Orchestrator/messages`);
+    const res = await fetch(`${url}/agents/agent-wpp-1/messages`);
     assert.equal(res.status, 200);
     const data = await res.json();
-    assert.equal(data.agent, 'WhatsApp Orchestrator');
+    assert.equal(data.agent, 'agent-wpp-1');
     assert.equal(data.messages.length, 1);
     assert.equal(data.messages[0].text, 'Olá da thread principal');
 
-    const notFound = await fetch(`${url}/agents/Desconhecido/messages`);
+    const notFound = await fetch(`${url}/agents/agent-desconhecido/messages`);
     assert.equal(notFound.status, 404);
   });
 });
 
-test('POST /agents/:name/messages envia ao relay com X-Relay-Secret sem expor o segredo', async () => {
+test('POST /agents/:id/messages envia ao relay com X-Relay-Secret sem expor o segredo', async () => {
   let receivedHeaders = null;
   let receivedBody = null;
   await withServer(
@@ -241,7 +241,7 @@ test('POST /agents/:name/messages envia ao relay com X-Relay-Secret sem expor o 
       res.end(JSON.stringify({ deliveryId: 'deliv-123', status: 'queued' }));
     },
     async ({ url }) => {
-      const res = await fetch(`${url}/agents/Dev/messages`, {
+      const res = await fetch(`${url}/agents/agent-dev-1/messages`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ text: 'Olá pelo escritório' }),
@@ -250,21 +250,21 @@ test('POST /agents/:name/messages envia ao relay com X-Relay-Secret sem expor o 
       const raw = await res.text();
       assert.ok(!raw.includes('segredo-super-privado'), 'segredo não pode aparecer na resposta');
       const data = JSON.parse(raw);
-      assert.deepEqual(data, { deliveryId: 'deliv-123', status: 'queued', agent: 'Dev' });
+      assert.deepEqual(data, { deliveryId: 'deliv-123', status: 'queued', agent: 'agent-dev-1' });
       assert.equal(receivedHeaders['x-relay-secret'], 'segredo-super-privado');
       assert.deepEqual(receivedBody, { agentId: 'agent-dev-1', text: 'Olá pelo escritório' });
     },
   );
 });
 
-test('POST /agents/:name/messages rejeita confirmação do relay sem ID de entrega', async () => {
+test('POST /agents/:id/messages rejeita confirmação do relay sem ID de entrega', async () => {
   await withServer(
     (_req, res) => {
       res.writeHead(202, { 'content-type': 'application/json' });
       res.end(JSON.stringify({ deliveryId: null, status: 'queued' }));
     },
     async ({ url }) => {
-      const res = await fetch(`${url}/agents/Dev/messages`, {
+      const res = await fetch(`${url}/agents/agent-dev-1/messages`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ text: 'Oi' }),
@@ -275,27 +275,27 @@ test('POST /agents/:name/messages rejeita confirmação do relay sem ID de entre
   );
 });
 
-test('POST /agents/:name/messages rejeita texto vazio e trata erro do relay sem vazar segredo', async () => {
+test('POST /agents/:id/messages rejeita texto vazio e trata erro do relay sem vazar segredo', async () => {
   await withServer(
     (_req, res) => {
       res.writeHead(401, { 'content-type': 'application/json' });
       res.end(JSON.stringify({ error: 'Segredo do relay ausente ou inválido.' }));
     },
     async ({ url }) => {
-      const plainText = await fetch(`${url}/agents/Dev/messages`, {
+      const plainText = await fetch(`${url}/agents/agent-dev-1/messages`, {
         method: 'POST',
         body: JSON.stringify({ text: 'Oi' }),
       });
       assert.equal(plainText.status, 415);
 
-      const bad = await fetch(`${url}/agents/Dev/messages`, {
+      const bad = await fetch(`${url}/agents/agent-dev-1/messages`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ text: '   ' }),
       });
       assert.equal(bad.status, 400);
 
-      const fail = await fetch(`${url}/agents/Dev/messages`, {
+      const fail = await fetch(`${url}/agents/agent-dev-1/messages`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ text: 'Oi' }),
@@ -307,7 +307,7 @@ test('POST /agents/:name/messages rejeita texto vazio e trata erro do relay sem 
   );
 });
 
-test('GET /agents/:name/deliveries/:deliveryId consulta entrega no relay', async () => {
+test('GET /agents/:id/deliveries/:deliveryId consulta entrega no relay', async () => {
   let requestedPath = null;
   await withServer(
     (req, res) => {
@@ -316,7 +316,7 @@ test('GET /agents/:name/deliveries/:deliveryId consulta entrega no relay', async
       res.end(JSON.stringify({ deliveryId: 'deliv-123', status: 'completed', answer: 'Feito!', error: null }));
     },
     async ({ url }) => {
-      const res = await fetch(`${url}/agents/Dev/deliveries/deliv-123`);
+      const res = await fetch(`${url}/agents/agent-dev-1/deliveries/deliv-123`);
       assert.equal(res.status, 200);
       assert.equal(requestedPath, '/relay/deliveries/agent-dev-1/deliv-123');
       const data = await res.json();
@@ -329,7 +329,7 @@ test('retorna 503 quando RELAY_URL/RELAY_SHARED_SECRET não estão configurados'
   await withServer(
     null,
     async ({ url }) => {
-      const res = await fetch(`${url}/agents/Dev/messages`, {
+      const res = await fetch(`${url}/agents/agent-dev-1/messages`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ text: 'Oi' }),
@@ -353,7 +353,7 @@ test('lê segredo de arquivo quando configurado por relaySecretFile', async () =
         res.end(JSON.stringify({ deliveryId: 'd1', status: 'queued' }));
       },
       async ({ url }) => {
-        const res = await fetch(`${url}/agents/Dev/messages`, {
+        const res = await fetch(`${url}/agents/agent-dev-1/messages`, {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ text: 'Oi' }),
@@ -452,6 +452,55 @@ test('POST /registry/assign reaproveita a paleta já sorteada ao trocar a sala d
     assert.equal(entry.room, 'tech');
     assert.deepEqual(entry.profile.p, palette, 'a paleta não deve mudar ao trocar de sala');
   });
+});
+
+test('POST /registry/assign não copia status antigo para o cadastro (status não é característica)', async () => {
+  await withRegistry(
+    [{ id: 'agent-wpp-1', name: 'WhatsApp Orchestrator', room: 'cowork', profile: { role: 'Antigo', p: { pants: '#2c2838' } }, status: { status: 'working', act: 'x' } }],
+    async ({ url, registryPath }) => {
+      const res = await fetch(`${url}/registry/assign`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ agentId: 'agent-wpp-1', name: 'WhatsApp Orchestrator', room: 'tech' }),
+      });
+      assert.equal(res.status, 200);
+      const [entry] = JSON.parse(readFileSync(registryPath, 'utf8'));
+      assert.deepEqual(entry.profile.p, { pants: '#2c2838' });
+      assert.equal(entry.status, undefined);
+    },
+  );
+});
+
+// Nome e cargo vêm do OpenBot pelo id: um agente renomeado no OpenBot (cadastro
+// ainda com o nome antigo) continua com status e conversa, e o cadastro recebe
+// o nome novo e o title como cargo.
+test('agente renomeado no OpenBot: /status casa pelo id e grava name e cargo no cadastro', async () => {
+  await withRegistry(
+    [
+      { id: 'agent-dev-1', name: 'Dev Antigo', room: 'tech' },
+      { id: 'agent-wpp-1', name: 'Nome Antigo', room: 'cowork', profile: { slug: 'whatsapp', role: 'Coworking', p: { shirt: '#2f9e63' } } },
+    ],
+    async ({ url, registryPath }) => {
+      const body = await (await fetch(`${url}/status`)).json();
+      const wpp = body.agents.find((a) => a.id === 'agent-wpp-1');
+      assert.equal(wpp.name, 'WhatsApp Orchestrator');
+      const dev = body.agents.find((a) => a.id === 'agent-dev-1');
+      assert.equal(dev.name, 'Dev');
+      // Status e cor seguem o id mesmo com o nome do cadastro desatualizado.
+      const [renamed] = computeStatuses(
+        [{ id: 'agent-dev-1', name: 'Dev Novo', phase: 'working', avatarColor: '#123456' }],
+        [{ id: 'agent-dev-1', name: 'Dev Antigo' }],
+      );
+      assert.equal(renamed.status, 'working');
+      assert.equal(renamed.avatarColor, '#123456');
+      assert.deepEqual(body.registryDiff.unregistered, []);
+      const onDisk = JSON.parse(readFileSync(registryPath, 'utf8'));
+      assert.deepEqual(onDisk[1], { id: 'agent-wpp-1', name: 'WhatsApp Orchestrator', room: 'cowork', profile: { slug: 'whatsapp', role: 'Orquestrador de WhatsApp', p: { shirt: '#2f9e63' } } });
+      assert.deepEqual(onDisk[0], { id: 'agent-dev-1', name: 'Dev', room: 'tech' }, 'sem title no OpenBot: só o nome muda');
+      const history = await fetch(`${url}/agents/agent-wpp-1/messages`);
+      assert.equal(history.status, 200);
+    },
+  );
 });
 
 test('POST /registry/assign rejeita sala fora das 6 salas da cena', async () => {

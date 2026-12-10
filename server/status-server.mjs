@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import Database from 'better-sqlite3';
-import { readAgentRegistry, writeAgentRegistry, diffAgentRegistry, ROOMS } from '../shared/agent-registry.mjs';
+import { readAgentRegistry, writeAgentRegistry, diffAgentRegistry, syncRegistryFromOpenBot, ROOMS } from '../shared/agent-registry.mjs';
 import { generatePalette } from '../shared/agent-palette.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -12,13 +12,12 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 // em cache, para uma sala atribuída por Hélio valer sem reiniciar o processo.
 export const DEFAULT_REGISTRY_PATH = join(__dirname, '..', 'config', 'agentes-cadastrados.json');
 
-// Nomes como aparecem na cena do escritório (src/main.js `AGENTS`), casados
-// contra o `name` derivado de `projection_agents.agent_json`. Mantido como
-// snapshot (lido uma vez, na carga do módulo) para quem só precisa da lista
-// — ex. os testes que montam fixtures — e como valor padrão de
-// computeStatuses(); createStatusServer() sempre deriva a lista de novo do
-// arquivo a cada refresh(), nunca deste snapshot.
-export const OFFICE_NAMES = readAgentRegistry(DEFAULT_REGISTRY_PATH).map((entry) => entry.name);
+// Cadastro do escritório (config/agentes-cadastrados.json), lido uma vez na
+// carga do módulo — só para quem precisa da lista sem servidor (ex. fixtures
+// de teste) e como padrão de computeStatuses(). createStatusServer() relê o
+// arquivo a cada refresh(), nunca deste snapshot. O vínculo com o OpenBot é
+// sempre pelo id; o nome serve só para exibição.
+export const OFFICE_AGENTS = readAgentRegistry(DEFAULT_REGISTRY_PATH);
 
 // Six-phase enum (blocked > restarting > working > ready > idle > stopped,
 // mutually exclusive, evaluated top to bottom) collapsed into the three
@@ -137,6 +136,8 @@ export function readAgentPhases(dbPath, nowMs = Date.now(), windows = PHASE_WIND
       const aid = row.agent_id;
       const agentJson = JSON.parse(row.agent_json);
       const name = agentJson.name || '';
+      // Issue #62: cargo do agente no OpenBot, só sugestão no modal de cadastro.
+      const title = typeof agentJson.title === 'string' && agentJson.title.trim() ? agentJson.title.trim() : null;
       // Issue #41: cor real da camisa. avatarColor (preset pronto) vence
       // avatarHue (matiz), igual à própria regra do OpenBot — o front decide
       // o mapeamento para a paleta da cena, aqui só repassamos os valores crus.
@@ -245,7 +246,7 @@ export function readAgentPhases(dbPath, nowMs = Date.now(), windows = PHASE_WIND
         nowMs,
         windows,
       );
-      return { id: aid, name, phase, avatarHue, avatarColor, activityText, activityAt };
+      return { id: aid, name, ...(title ? { title } : {}), phase, avatarHue, avatarColor, activityText, activityAt };
     });
   } finally {
     db.close();
@@ -254,11 +255,12 @@ export function readAgentPhases(dbPath, nowMs = Date.now(), windows = PHASE_WIND
 
 // Pure mapping function, independent of the data source, so it can be
 // tested against a canned phase list without any database or network call.
-export function computeStatuses(bridgeAgents, officeNames = OFFICE_NAMES) {
-  const byName = new Map(bridgeAgents.map((a) => [a.name, a]));
-  return officeNames.map((name) => {
-    const agent = byName.get(name);
+export function computeStatuses(liveAgents, officeAgents = OFFICE_AGENTS) {
+  const byId = new Map(liveAgents.map((a) => [a.id, a]));
+  return officeAgents.map(({ id, name }) => {
+    const agent = byId.get(id);
     return {
+      id,
       name,
       status: PHASE_TO_STATUS[agent?.phase] || 'unknown',
       avatarHue: agent?.avatarHue ?? null,
@@ -269,17 +271,16 @@ export function computeStatuses(bridgeAgents, officeNames = OFFICE_NAMES) {
   });
 }
 
-function findAgentIdByName(db, agentName) {
-  const row = db
-    .prepare("SELECT agent_id AS agentId FROM projection_agents WHERE json_extract(agent_json, '$.name') = ? LIMIT 1")
-    .get(agentName);
+// Confere que o id existe no OpenBot. Nunca procura agente pelo nome.
+function findAgentId(db, agentId) {
+  const row = db.prepare('SELECT agent_id AS agentId FROM projection_agents WHERE agent_id = ? LIMIT 1').get(agentId);
   return row?.agentId ?? null;
 }
 
-export function resolveAgentId(dbPath, agentName) {
+export function resolveAgentId(dbPath, agentId) {
   const db = new Database(dbPath, { readonly: true, fileMustExist: true });
   try {
-    return findAgentIdByName(db, agentName);
+    return findAgentId(db, agentId);
   } finally {
     db.close();
   }
@@ -289,18 +290,18 @@ export function resolveAgentId(dbPath, agentName) {
 // Prioriza a thread principal `openbot-thread-<agentId>` (onde o relay também
 // entrega mensagens), evitando misturar threads de canal ou de contatos
 // externos quando o agente possui múltiplas threads.
-export function readAgentMessages(dbPath, agentName, limit = 40) {
+export function readAgentMessages(dbPath, requestedId, limit = 40) {
   const safeLimit = Math.max(1, Math.min(100, Math.trunc(Number(limit)) || 40));
   const db = new Database(dbPath, { readonly: true, fileMustExist: true });
   try {
-    const agentId = findAgentIdByName(db, agentName);
+    const agentId = findAgentId(db, requestedId);
     if (!agentId) return null;
 
     const thread = db
       .prepare('SELECT thread_id AS threadId FROM projection_threads WHERE thread_id = ? AND agent_id = ?')
       .get(`openbot-thread-${agentId}`, agentId);
 
-    if (!thread) return { agent: agentName, threadId: null, messages: [] };
+    if (!thread) return { agent: agentId, threadId: null, messages: [] };
 
     const rows = db
       .prepare(
@@ -325,7 +326,7 @@ export function readAgentMessages(dbPath, agentName, limit = 40) {
       .all(thread.threadId, safeLimit);
 
     return {
-      agent: agentName,
+      agent: agentId,
       threadId: thread.threadId,
       messages: rows.reverse().map((r) => ({
         id: r.id,
@@ -351,13 +352,15 @@ export function readAgentMessages(dbPath, agentName, limit = 40) {
 function refresh(dbPath, registryPath) {
   try {
     if (!dbPath) throw new Error('OPENBOT_DB_PATH não definido');
-    const registryEntries = readAgentRegistry(registryPath);
     const agents = readAgentPhases(dbPath);
-    const officeNames = registryEntries.map((entry) => entry.name);
+    // Nome e cargo do OpenBot entram no cadastro (pelo id) a cada leitura;
+    // o arquivo só é regravado quando algo mudou.
+    const { entries: registryEntries, changed } = syncRegistryFromOpenBot(readAgentRegistry(registryPath), agents);
+    if (changed) writeAgentRegistry(registryPath, registryEntries);
     return {
       type: 'agent.status',
       at: new Date().toISOString(),
-      agents: computeStatuses(agents, officeNames),
+      agents: computeStatuses(agents, registryEntries),
       registry: registryEntries,
       registryDiff: diffAgentRegistry(registryEntries, agents),
     };
@@ -500,7 +503,9 @@ export function createStatusServer(options = {}) {
       const previous = existing.find((entry) => entry.id === agentId);
       const p = previous?.profile?.p || previous?.p || generatePalette(agentId);
       const entries = existing.filter((entry) => entry.id !== agentId);
-      entries.push({ id: agentId, name, room, profile: { ...previous?.profile, p }, ...(previous?.status ? { status: previous.status } : {}) });
+      // Status não é característica: nunca vai para o cadastro (nem o antigo).
+      const profile = { ...previous?.profile, p };
+      entries.push({ id: agentId, name, room, profile });
       writeAgentRegistry(registryPath, entries);
       poll();
       sendJson(res, 200, cache);
@@ -531,11 +536,11 @@ export function createStatusServer(options = {}) {
 
     const messagesMatch = url.pathname.match(/^\/agents\/([^/]+)\/messages$/);
     if (messagesMatch) {
-      let agentName;
+      let agentParam;
       try {
-        agentName = decodeURIComponent(messagesMatch[1]);
+        agentParam = decodeURIComponent(messagesMatch[1]);
       } catch {
-        sendJson(res, 400, { error: 'Nome de agente inválido.' });
+        sendJson(res, 400, { error: 'Id de agente inválido.' });
         return;
       }
 
@@ -547,7 +552,7 @@ export function createStatusServer(options = {}) {
       if (req.method === 'GET') {
         try {
           const limit = url.searchParams.get('limit');
-          const history = readAgentMessages(dbPath, agentName, limit ?? undefined);
+          const history = readAgentMessages(dbPath, agentParam, limit ?? undefined);
           if (!history) {
             sendJson(res, 404, { error: 'Agente não encontrado.' });
             return;
@@ -578,7 +583,7 @@ export function createStatusServer(options = {}) {
         }
         let agentId;
         try {
-          agentId = resolveAgentId(dbPath, agentName);
+          agentId = resolveAgentId(dbPath, agentParam);
         } catch {
           sendJson(res, 500, { error: 'Falha ao consultar agente no banco.' });
           return;
@@ -604,7 +609,7 @@ export function createStatusServer(options = {}) {
         sendJson(res, 202, {
           deliveryId,
           status: upstream.body?.status ?? 'queued',
-          agent: agentName,
+          agent: agentId,
         });
         return;
       }
@@ -612,10 +617,10 @@ export function createStatusServer(options = {}) {
 
     const deliveryMatch = req.method === 'GET' && url.pathname.match(/^\/agents\/([^/]+)\/deliveries\/([^/]+)$/);
     if (deliveryMatch) {
-      let agentName;
+      let agentParam;
       let deliveryId;
       try {
-        agentName = decodeURIComponent(deliveryMatch[1]);
+        agentParam = decodeURIComponent(deliveryMatch[1]);
         deliveryId = decodeURIComponent(deliveryMatch[2]);
       } catch {
         sendJson(res, 400, { error: 'Parâmetros inválidos.' });
@@ -631,7 +636,7 @@ export function createStatusServer(options = {}) {
       }
       let agentId;
       try {
-        agentId = resolveAgentId(dbPath, agentName);
+        agentId = resolveAgentId(dbPath, agentParam);
       } catch {
         sendJson(res, 500, { error: 'Falha ao consultar agente no banco.' });
         return;

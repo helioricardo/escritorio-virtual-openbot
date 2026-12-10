@@ -1,4 +1,4 @@
-import { OFFICE_NAMES } from '../../server/status-server.mjs';
+import { OFFICE_AGENTS } from '../../server/status-server.mjs';
 
 // Mocks the local, read-only status endpoint so tests never depend on the
 // live ovo-bridge. Defaults to everyone "working", which keeps people at
@@ -9,14 +9,16 @@ import { OFFICE_NAMES } from '../../server/status-server.mjs';
 // registry.mjs) para exercitar o diálogo de cadastro sem depender do arquivo
 // real nem do openbot.db.
 export function statusPayload(overrides = {}, extra = {}, registryDiff = { unregistered: [], missing: [] }, registry = []) {
-  // Nomes dinâmicos (registry) que ainda não estão em OFFICE_NAMES também
-  // entram em `agents` — é assim que o servidor real monta officeNames
-  // (registryEntries.map(name)) a partir de TODO o cadastro, não só dos 9 fixos.
-  const names = [...OFFICE_NAMES, ...registry.map((r) => r.name).filter((n) => !OFFICE_NAMES.includes(n))];
+  // Agentes dinâmicos (registry) que ainda não estão no cadastro fixo também
+  // entram em `agents`, como no servidor real (que monta a lista a partir de
+  // TODO o cadastro). O vínculo é sempre o id; overrides/extra ficam por nome
+  // só por conveniência dos testes.
+  const office = [...OFFICE_AGENTS, ...registry.filter((r) => !OFFICE_AGENTS.some((o) => o.id === r.id))];
   return {
     type: 'agent.status',
     at: new Date().toISOString(),
-    agents: names.map((name) => ({
+    agents: office.map(({ id, name }) => ({
+      id,
       name,
       status: overrides[name] || 'working',
       avatarHue: extra[name]?.avatarHue ?? null,

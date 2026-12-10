@@ -18,7 +18,7 @@ const atBottom = (page) => page.locator('#chat-msgs').evaluate((m) => m.scrollHe
 test.describe('scroll da conversa (#68)', () => {
   test('abre o popup já rolado para a última mensagem, com histórico longo', async ({ page }) => {
     await mockStatus(page);
-    await page.route('**/api/agents/Dev/messages', (route) =>
+    await page.route('**/api/agents/agent-e2936f9f-b8ca-4be5-9da1-46de14e7ab7c/messages', (route) =>
       route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ agent: 'Dev', threadId: 't1', messages: longHistory }) }));
 
     await page.goto('/');
@@ -31,14 +31,14 @@ test.describe('scroll da conversa (#68)', () => {
 
   test('resposta a uma mensagem enviada mantém o scroll no final', async ({ page }) => {
     await mockStatus(page);
-    await page.route('**/api/agents/Dev/messages', async (route) => {
+    await page.route('**/api/agents/agent-e2936f9f-b8ca-4be5-9da1-46de14e7ab7c/messages', async (route) => {
       if (route.request().method() === 'GET') {
         await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ agent: 'Dev', threadId: 't1', messages: longHistory }) });
         return;
       }
       await route.fulfill({ status: 202, contentType: 'application/json', body: JSON.stringify({ deliveryId: 'd1', status: 'queued', agent: 'Dev' }) });
     });
-    await page.route('**/api/agents/Dev/deliveries/d1', (route) =>
+    await page.route('**/api/agents/agent-e2936f9f-b8ca-4be5-9da1-46de14e7ab7c/deliveries/d1', (route) =>
       route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ deliveryId: 'd1', status: 'completed', answer: 'Resposta nova.', error: null }) }));
 
     await page.goto('/');
@@ -54,7 +54,7 @@ test.describe('scroll da conversa (#68)', () => {
 
   test('não força o scroll para o final se o usuário rolou pra cima de propósito', async ({ page }) => {
     await mockStatus(page);
-    await page.route('**/api/agents/Dev/messages', async (route) => {
+    await page.route('**/api/agents/agent-e2936f9f-b8ca-4be5-9da1-46de14e7ab7c/messages', async (route) => {
       if (route.request().method() === 'GET') {
         await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ agent: 'Dev', threadId: 't1', messages: longHistory }) });
         return;
@@ -63,7 +63,7 @@ test.describe('scroll da conversa (#68)', () => {
     });
     let release;
     const hold = new Promise((resolve) => { release = resolve; });
-    await page.route('**/api/agents/Dev/deliveries/d2', async (route) => {
+    await page.route('**/api/agents/agent-e2936f9f-b8ca-4be5-9da1-46de14e7ab7c/deliveries/d2', async (route) => {
       await hold;
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ deliveryId: 'd2', status: 'completed', answer: 'Resposta que não deve puxar o scroll.', error: null }) });
     });

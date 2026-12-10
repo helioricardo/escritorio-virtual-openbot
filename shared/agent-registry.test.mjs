@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { readAgentRegistry, writeAgentRegistry, diffAgentRegistry, ROOMS } from './agent-registry.mjs';
+import { readAgentRegistry, writeAgentRegistry, diffAgentRegistry, syncRegistryFromOpenBot, ROOMS } from './agent-registry.mjs';
 
 function withTmpDir(fn) {
   const dir = mkdtempSync(join(tmpdir(), 'agent-registry-'));
@@ -75,9 +75,9 @@ test('diffAgentRegistry sem diferença nenhuma devolve as duas listas vazias', (
   assert.deepEqual(diffAgentRegistry(registry, live), { unregistered: [], missing: [] });
 });
 
-// Issue #62 (6ª rodada): o arquivo de cadastro passou a ser um objeto
-// { _help, agents } — o bloco de ajuda (_help) vive no próprio arquivo,
-// ignorado pelo código, e sobrevive às regravações do servidor.
+// Issue #62: o formato { _help, agents } da 6ª rodada continua lido, mas a
+// documentação saiu do JSON (docs/agentes-cadastrados.md): o servidor grava
+// sempre a lista simples, sem _help.
 test('readAgentRegistry lê a lista "agents" do formato { _help, agents } e ignora _help', () => {
   withTmpDir((dir) => {
     const path = join(dir, 'reg.json');
@@ -86,13 +86,43 @@ test('readAgentRegistry lê a lista "agents" do formato { _help, agents } e igno
   });
 });
 
-test('writeAgentRegistry preserva o bloco _help ao regravar a lista de agentes', () => {
+test('writeAgentRegistry grava a lista simples e descarta o _help de um arquivo antigo', () => {
   withTmpDir((dir) => {
     const path = join(dir, 'reg.json');
-    const help = { salas: ['tech', 'cowork'] };
-    writeFileSync(path, JSON.stringify({ _help: help, agents: [] }));
+    writeFileSync(path, JSON.stringify({ _help: { salas: ['tech', 'cowork'] }, agents: [] }));
     const entries = [{ id: 'agent-1', name: 'Dev', room: 'tech' }];
     writeAgentRegistry(path, entries);
-    assert.deepEqual(JSON.parse(readFileSync(path, 'utf8')), { _help: help, agents: entries });
+    assert.deepEqual(JSON.parse(readFileSync(path, 'utf8')), entries);
   });
+});
+
+// Nome e cargo vêm do OpenBot (casando SEMPRE pelo id), como a camisa (#41):
+// o servidor grava no cadastro só quando algo mudou.
+test('syncRegistryFromOpenBot atualiza name e profile.role pelo id do OpenBot', () => {
+  const registry = [
+    { id: 'agent-1', name: 'WhatsApp Orchestrator', room: 'cowork', profile: { slug: 'whatsapp', role: 'Coworking', p: { shirt: '#2f9e63' } } },
+    { id: 'agent-2', name: 'Bot', room: 'bot' },
+  ];
+  const live = [
+    { id: 'agent-2', name: 'Bot', title: 'Chefe de Gabinete Digital' },
+    { id: 'agent-1', name: 'WhatsApp', title: 'Especialista no WhatsApp' },
+  ];
+  const { entries, changed } = syncRegistryFromOpenBot(registry, live);
+  assert.equal(changed, true);
+  assert.deepEqual(entries, [
+    { id: 'agent-1', name: 'WhatsApp', room: 'cowork', profile: { slug: 'whatsapp', role: 'Especialista no WhatsApp', p: { shirt: '#2f9e63' } } },
+    { id: 'agent-2', name: 'Bot', room: 'bot', profile: { role: 'Chefe de Gabinete Digital' } },
+  ]);
+  assert.equal(registry[0].name, 'WhatsApp Orchestrator', 'não muta a lista recebida');
+});
+
+test('syncRegistryFromOpenBot mantém o gravado sem title, sem agente vivo ou com nome vazio', () => {
+  const registry = [
+    { id: 'agent-1', name: 'Dev', room: 'tech', profile: { role: 'Engenheiro' } },
+    { id: 'agent-2', name: 'Fantasma', room: 'tech', profile: { role: 'Antigo' } },
+  ];
+  const live = [{ id: 'agent-1', name: '', title: null }, { id: 'agent-9', name: 'Fantasma', title: 'Outro' }];
+  const { entries, changed } = syncRegistryFromOpenBot(registry, live);
+  assert.equal(changed, false);
+  assert.deepEqual(entries, registry);
 });
