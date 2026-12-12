@@ -414,6 +414,58 @@ test.describe('readAgentPhases (leitura direta do openbot.db)', () => {
     expect(readAgentPhases(dbPath, NOW)[0].activityText).toBe(null);
   });
 
+  // Issue #81: commentary vazio (linha de progresso sem texto, comum em
+  // resumo de raciocínio) não deve apagar o último texto real já visto —
+  // a busca ignora linhas vazias/só espaço e mantém a mais recente não vazia.
+  test('"ativo": commentary vazio após um commentary com texto não apaga o activityText (mantém o texto real mais recente)', () => {
+    const dbPath = join(dir, 'fixture.db');
+    buildFixtureDb(dbPath, [
+      {
+        name: 'Dev',
+        activeTurnId: 'turn-1',
+        messages: [
+          { itemType: 'commentary', createdAt: iso(5 * 60_000), text: 'Rodando a suíte' },
+          { itemType: 'commentary', createdAt: iso(60_000), text: '' },
+        ],
+      },
+    ]);
+    const [agent] = readAgentPhases(dbPath, NOW);
+    expect(agent.activityText).toBe('Rodando a suíte');
+  });
+
+  // Issue #81: "working" também vale sem turno "running" (evidência recente
+  // de trabalho, ex. lastActivityAt) — o texto de atividade deve ser
+  // buscado em qualquer thread do agente, não só nas com turno "running".
+  test('"working" sem turno "running", com evidência recente: activityText é o último commentary (dentro de STATUS_WINDOW_MS)', () => {
+    const dbPath = join(dir, 'fixture.db');
+    buildFixtureDb(dbPath, [
+      {
+        name: 'Dev',
+        lastActivityAt: iso(2 * 60_000),
+        messages: [{ itemType: 'commentary', createdAt: iso(2 * 60_000), text: 'Esperando a suíte terminar' }],
+      },
+    ]);
+    const [agent] = readAgentPhases(dbPath, NOW);
+    expect(agent.phase).toBe('working');
+    expect(agent.activityText).toBe('Esperando a suíte terminar');
+  });
+
+  // Mesmo cenário, mas o commentary é mais velho que STATUS_WINDOW_MS
+  // (10min): não é mais "evidência recente", então activityText fica null.
+  test('"working" sem turno "running", mas commentary mais velho que STATUS_WINDOW_MS: activityText fica null', () => {
+    const dbPath = join(dir, 'fixture.db');
+    buildFixtureDb(dbPath, [
+      {
+        name: 'Dev',
+        lastActivityAt: iso(2 * 60_000),
+        messages: [{ itemType: 'commentary', createdAt: iso(20 * 60_000), text: 'Texto antigo' }],
+      },
+    ]);
+    const [agent] = readAgentPhases(dbPath, NOW);
+    expect(agent.phase).toBe('working');
+    expect(agent.activityText).toBe(null);
+  });
+
   test('"aguardando": activityText é o texto da pergunta pendente (questionPrompt.questions[0].question), não o commentary', () => {
     const dbPath = join(dir, 'fixture.db');
     buildFixtureDb(dbPath, [

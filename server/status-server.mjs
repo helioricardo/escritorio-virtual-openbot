@@ -32,9 +32,11 @@ const PHASE_TO_STATUS = {
   stopped: 'unknown',
 };
 
-// Time windows from ADR 0001, with STATUS_WINDOW_MS updated by ADR 0002.
+// Time windows from ADR 0001, with STATUS_WINDOW_MS updated by ADR 0002,
+// e novamente pela issue #81 (15 min), para acompanhar melhor pausas entre
+// etapas de trabalho sem cair no texto genérico.
 export const PHASE_WINDOWS = {
-  STATUS_WINDOW_MS: 600_000,
+  STATUS_WINDOW_MS: 900_000,
   RESTART_WINDOW_MS: 5 * 60_000,
   READY_WINDOW_MS: 10 * 60_000,
   SESSION_STALE_MS: 30 * 60_000,
@@ -207,6 +209,9 @@ export function readAgentPhases(dbPath, nowMs = Date.now(), windows = PHASE_WIND
       // OpenBot pede antes de uma ferramenta) da MESMA thread em execução
       // usada para calcular `active`. Sem um ou outro, fica null (o front
       // cai no texto genérico atual).
+      // Issue #81: um commentary vazio/só espaço (linha de progresso sem
+      // texto, comum em resumo de raciocínio) nunca vira o texto exibido —
+      // filtrado nas duas consultas de commentary desta função.
       let activityText = null, activityTextAt = null;
       if (awaitingAnswer) {
         const row = db
@@ -224,6 +229,7 @@ export function readAgentPhases(dbPath, nowMs = Date.now(), windows = PHASE_WIND
             .prepare(
               `SELECT json_extract(message_json, '$.text') AS text, created_at AS createdAt
                FROM projection_thread_messages WHERE thread_id = ? AND item_type = 'commentary'
+                 AND trim(coalesce(json_extract(message_json, '$.text'), '')) <> ''
                ORDER BY created_at DESC LIMIT 1`,
             )
             .get(threadId);
@@ -246,6 +252,28 @@ export function readAgentPhases(dbPath, nowMs = Date.now(), windows = PHASE_WIND
         nowMs,
         windows,
       );
+      // Issue #81: "working" também vale sem turno "running" (evidência
+      // recente dentro de STATUS_WINDOW_MS, ou peerWaiting) — ex. entre o
+      // fim de uma etapa e o início da próxima, esperando um deploy/suíte
+      // terminar. Nesses casos a busca acima (restrita às runningThreads)
+      // nunca acha nada. Busca o último commentary não vazio do agente em
+      // qualquer thread dele; só usa se ainda estiver dentro da mesma janela
+      // usada para considerar a evidência de trabalho "recente".
+      if (phase === 'working' && activityText === null) {
+        const row = db
+          .prepare(
+            `SELECT json_extract(m.message_json, '$.text') AS text, m.created_at AS createdAt
+             FROM projection_thread_messages m JOIN projection_threads t ON t.thread_id = m.thread_id
+             WHERE t.agent_id = ? AND m.item_type = 'commentary'
+               AND trim(coalesce(json_extract(m.message_json, '$.text'), '')) <> ''
+             ORDER BY m.created_at DESC LIMIT 1`,
+          )
+          .get(aid);
+        if (row?.text && isRecent(row.createdAt, windows.STATUS_WINDOW_MS, nowMs)) {
+          activityText = row.text;
+          activityTextAt = row.createdAt;
+        }
+      }
       return { id: aid, name, ...(title ? { title } : {}), phase, avatarHue, avatarColor, activityText, activityAt };
     });
   } finally {
