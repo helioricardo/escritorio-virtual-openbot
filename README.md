@@ -6,9 +6,9 @@
 
 Quem trabalha com vários agentes no OpenBot precisa saber, num relance, quem está trabalhando, quem está parado e — principalmente — quem está esperando uma resposta sua. O escritório virtual transforma esse estado em um lugar: cada agente tem sua mesa, vai para a **Sala do Hélio** quando precisa de você e descansa no **Lounge** quando está sem tarefa. A cena lê o banco do OpenBot em modo somente leitura e se atualiza a cada cinco segundos.
 
-![Visão geral do escritório com os 10 agentes reais: Tech, Design, Dev e QA trabalhando no Tech Team, Bot na Sala do Bot e os demais no Lounge. No painel, a faixa “1 agente aguardando cadastro · Revisar ›”](docs/readme/visao-geral.jpg)
+![Visão geral do escritório com os 10 agentes reais: Design e Dev trabalhando no Tech Team, Curador Digital na Sala do Hélio aguardando você e os demais no Lounge. No painel, o selo “Ao vivo” e a faixa “3 agentes aguardando cadastro · Revisar ›”](docs/readme/visao-geral.jpg)
 
-<sub>Captura com dados reais do OpenBot (commit `57c78f6`, 10/12/2026). A faixa laranja no painel é o agente X, que existe no OpenBot e ainda não tem sala (ver [Agentes novos e removidos](#agentes-novos-e-removidos-você-decide-no-próprio-escritório)).</sub>
+<sub>Captura com dados reais do OpenBot (commit `ceb604a`, 12/12/2026). A faixa laranja no painel avisa os agentes que existem no OpenBot e ainda não têm sala, como o X (ver [Agentes novos e removidos](#agentes-novos-e-removidos-você-decide-no-próprio-escritório)).</sub>
 
 - **Para quem:** quem coordena um time de agentes no OpenBot e quer acompanhar o trabalho sem abrir conversa por conversa.
 - **Como acessar:** os ambientes de [desenvolvimento](https://apps.helioricardo.cloud/escritorio-dev/) e [validação](https://apps.helioricardo.cloud/escritorio-dev/validacao/) são protegidos pelo Cloudflare Access. Para rodar localmente, veja [Como rodar](#como-rodar).
@@ -47,11 +47,11 @@ O envio passa por um relay restrito no servidor, que só entrega mensagens aos a
 
 <sub>Telefone (390×844), conversa real com o Design maximizada, com lista e negrito renderizados.</sub>
 
-### Status real, ao vivo e somente leitura
+### Status real, ao vivo
 
-O selo **“Ao vivo · somente leitura”** indica que a cena está usando o estado real dos agentes, lido diretamente do `openbot.db`. Os contadores mostram quantos estão trabalhando, quantos precisam de você e quantos estão sem tarefa; os filtros destacam cada grupo. Um agente que aguarda outro agente continua na própria mesa, como trabalhando.
+O selo **“Ao vivo”** indica que a cena está usando o estado real dos agentes, lido diretamente do `openbot.db` (só leitura: a cena nunca grava no banco) e atualizado sozinho a cada cinco segundos. Os contadores mostram quantos estão trabalhando, quantos precisam de você e quantos estão sem tarefa; os filtros destacam cada grupo. Um agente que aguarda outro agente continua na própria mesa, como trabalhando.
 
-<img src="docs/readme/ao-vivo.jpg" alt="Painel com o selo Ao vivo, contadores 3 trabalhando, 0 precisam de você, 7 sem tarefa e filtros" width="330">
+<img src="docs/readme/ao-vivo.jpg" alt="Painel com o selo Ao vivo, a faixa 3 agentes aguardando cadastro, contadores 2 trabalhando, 1 precisa de você, 7 sem tarefa e filtros" width="330">
 
 ### Sala do Hélio: quem precisa de você, com fila
 

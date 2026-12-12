@@ -1522,7 +1522,7 @@ if (Q.get('demo') === '1') {
     if (live === on) return;
     live = on;
     dataMode.className = on ? 'live' : 'demo';
-    dataMode.innerHTML = on ? '<i class="dot live"></i>Ao vivo · somente leitura' : '<i class="dot demo"></i>Prévia · dados de exemplo';
+    dataMode.innerHTML = on ? '<i class="dot live"></i>Ao vivo' : '<i class="dot demo"></i>Prévia · dados de exemplo';
   }
   // Issue #42: na primeira resposta válida, posiciona direto no lugar certo
   // (mesa/Sala do Hélio/Lounge), sem caminhada — a troca de balde de status
