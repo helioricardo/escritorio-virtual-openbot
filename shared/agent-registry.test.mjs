@@ -46,6 +46,37 @@ test('writeAgentRegistry grava de forma atômica e o conteúdo é lido de volta 
   });
 });
 
+// Issue #82: profile.role com acentos (cargo do OpenBot sincronizado por
+// syncRegistryFromOpenBot) precisa sobreviver à gravação/leitura do arquivo
+// sem virar mojibake (padrão visto no ambiente de validação: UTF-8 lido como
+// Latin-1 e regravado, ex. "Código" -> "CÃ³digo"). Confere o conteúdo
+// decodificado e os bytes UTF-8 crus do arquivo, para pegar uma regressão
+// em qualquer ponto da cadeia escrita→disco→leitura.
+test('writeAgentRegistry/readAgentRegistry preservam profile.role acentuado sem mojibake (issue #82)', () => {
+  withTmpDir((dir) => {
+    const path = join(dir, 'reg.json');
+    const roles = {
+      'agent-qa': 'QA e Revisor de Código',
+      'agent-curador': 'Arquitetura da Informação e Governança do Conhecimento',
+      'agent-domus': 'Especialista no Home Assistant e Automação Residencial',
+    };
+    const registry = Object.keys(roles).map((id) => ({ id, name: id, room: 'tech', profile: { deskIndex: 0 } }));
+    const live = Object.entries(roles).map(([id, title]) => ({ id, name: id, title }));
+    const { entries: synced } = syncRegistryFromOpenBot(registry, live);
+    writeAgentRegistry(path, synced);
+
+    const rawBytes = readFileSync(path);
+    assert.ok(Buffer.from('Código', 'utf8').length > 'Código'.length, 'sanity: "ó" ocupa mais de 1 byte em utf8');
+    for (const title of Object.values(roles)) {
+      assert.ok(rawBytes.includes(Buffer.from(title, 'utf8')), `bytes utf-8 de "${title}" ausentes no arquivo gravado`);
+      assert.ok(!rawBytes.includes(Buffer.from(title, 'latin1')), `"${title}" foi gravado como latin1 (mojibake)`);
+    }
+
+    const read = readAgentRegistry(path);
+    for (const entry of read) assert.equal(entry.profile.role, roles[entry.id]);
+  });
+});
+
 test('diffAgentRegistry acha agente real sem cadastro (unregistered)', () => {
   const registry = [{ id: 'agent-1', name: 'Dev', room: 'tech' }];
   const live = [
