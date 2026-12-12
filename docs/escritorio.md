@@ -10,7 +10,7 @@ Os agentes, suas mesas e aparência estão em `config/agentes-cadastrados.json`;
 
 A interface oferece visão geral, foco em sala ou agente, zoom, rotação de 90°, modos 2D e 3D, filtros por status, painéis minimizáveis e cartões de agentes. Os personagens caminham ao mudar de local. O cabeçalho da conversa usa a função ou equipe cadastrada no personagem; não representa necessariamente a sala atual.
 
-## Status real: somente leitura
+## Status real: leitura direta do banco
 
 Fora da demonstração, o navegador consulta `api/status` a cada cinco segundos, relativo à base do documento. O servidor local de status lê o `openbot.db` (ou um snapshot/mount somente leitura dele) diretamente, via `better-sqlite3` em modo `readonly: true`, apontado por `OPENBOT_DB_PATH` (ver `.env.example`), também a cada cinco segundos por padrão; o navegador não acessa o banco diretamente. O Vite faz o proxy de `/api` para o servidor local, que escuta em loopback. A configuração de proxy e acesso precisa ser preservada pelo ambiente de publicação.
 
@@ -29,7 +29,7 @@ O [ADR 0002](adr/0002-janela-de-status.md) registra a janela de dez minutos para
 
 **Lotação (issue #38).** A Sala do Hélio tem 5 lugares sentados e o Lounge, 12. Quando acabam, o próximo agente fica **em pé, na fila**: na Sala do Hélio, junto à parede da porta, de frente para a mesa do Hélio (3 posições, o 1º mais perto da mesa); no Lounge, de frente para a bancada do café (3 posições). Além disso, os excedentes não aparecem individualmente na cena: um selo laranja “+N na fila” fica sobre o último da fila e, ao ser clicado, aproxima a sala; eles continuam listados no painel da sala, nos cartões do rodapé e na contagem. Quando um lugar vaga, quem chegou antes sobe um nível (do selo para em pé, de em pé para sentado), com uma caminhada curta dentro da sala. No painel, quem está em pé aparece como “em pé, na fila”. O status real de cada agente é aplicado de forma independente: uma falha em um agente não impede a atualização dos demais.
 
-Antes de uma resposta válida não vazia, a cena mostra dados iniciais de exemplo e o selo “Prévia · dados de exemplo”. Após receber status, mostra “Ao vivo · somente leitura”. Se a consulta falhar ou vier sem agentes, mantém a última posição conhecida e não sinaliza a falha; assim, o selo ao vivo não garante que os dados continuem atualizados. Os personagens em trânsito são reavaliados após chegar, em uma consulta posterior.
+Antes de uma resposta válida não vazia, a cena mostra dados iniciais de exemplo e o selo “Prévia · dados de exemplo”. Após receber status, mostra “Ao vivo”. Se a consulta falhar ou vier sem agentes, mantém a última posição conhecida e não sinaliza a falha; assim, o selo ao vivo não garante que os dados continuem atualizados. Os personagens em trânsito são reavaliados após chegar, em uma consulta posterior.
 
 ## Demonstração e conversa
 
