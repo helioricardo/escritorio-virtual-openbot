@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { Worker } from 'node:worker_threads';
 import Database from 'better-sqlite3';
 import { readAgentRegistry, writeAgentRegistry, diffAgentRegistry, syncRegistryFromOpenBot, fillMissingDeskIndexes, firstFreeDeskIndex, ROOMS } from '../shared/agent-registry.mjs';
 import { generateDistinctPalette } from '../shared/agent-palette.mjs';
@@ -362,21 +363,58 @@ function buildStatus(agents, registryEntries) {
   };
 }
 
-function refresh(dbPath, registryPath) {
-  try {
-    if (!dbPath) throw new Error('OPENBOT_DB_PATH não definido');
-    const agents = readAgentPhases(dbPath);
-    // Nome e cargo do OpenBot entram no cadastro (pelo id) a cada leitura, e
-    // uma entrada antiga sem deskIndex recebe a primeira mesa livre da sala;
-    // o arquivo só é regravado quando algo mudou.
-    const synced = syncRegistryFromOpenBot(readAgentRegistry(registryPath), agents);
-    const { entries: registryEntries, changed } = fillMissingDeskIndexes(synced.entries);
-    if (synced.changed || changed) writeAgentRegistry(registryPath, registryEntries);
-    return { agents, status: buildStatus(agents, registryEntries) };
-  } catch (err) {
-    const status = { type: 'agent.status', at: new Date().toISOString(), agents: [], registry: [], registryDiff: { unregistered: [], missing: [] }, error: String(err?.message || err) };
-    return { agents: [], status };
-  }
+// Monta o resultado de um refresh a partir de agentes já obtidos (síncrono e
+// rápido: leitura/gravação do cadastro, nunca da consulta pesada ao banco).
+function buildRefreshResult(agents, registryPath) {
+  // Nome e cargo do OpenBot entram no cadastro (pelo id) a cada leitura, e
+  // uma entrada antiga sem deskIndex recebe a primeira mesa livre da sala;
+  // o arquivo só é regravado quando algo mudou.
+  const synced = syncRegistryFromOpenBot(readAgentRegistry(registryPath), agents);
+  const { entries: registryEntries, changed } = fillMissingDeskIndexes(synced.entries);
+  if (synced.changed || changed) writeAgentRegistry(registryPath, registryEntries);
+  return { agents, status: buildStatus(agents, registryEntries) };
+}
+
+function refreshErrorResult(err) {
+  const status = { type: 'agent.status', at: new Date().toISOString(), agents: [], registry: [], registryDiff: { unregistered: [], missing: [] }, error: String(err?.message || err) };
+  return { agents: [], status };
+}
+
+// Issue #78: readAgentPhases() consulta o openbot-snapshot.db real e pode
+// levar ~24s — rodar isso no event loop principal travava /status e as
+// respostas de /registry/assign e /registry/remove atrás dela. Uma worker
+// thread dedicada roda só essa consulta; o resto do refresh (síncrono,
+// cadastro em disco) continua na thread principal. Um worker por servidor,
+// serializando consultas (não dispara uma 2ª antes da anterior responder).
+function createPhasesWorker() {
+  const workerPath = fileURLToPath(new URL('./phases-worker.mjs', import.meta.url));
+  const worker = new Worker(workerPath);
+  let nextId = 1;
+  const pending = new Map();
+  worker.on('message', (msg) => {
+    const resolver = pending.get(msg.id);
+    if (!resolver) return;
+    pending.delete(msg.id);
+    if (msg.ok) resolver.resolve(msg.agents);
+    else resolver.reject(new Error(msg.error));
+  });
+  worker.on('error', (err) => {
+    for (const { reject } of pending.values()) reject(err);
+    pending.clear();
+  });
+  worker.unref?.();
+  return {
+    query(dbPath, nowMs) {
+      const id = nextId++;
+      return new Promise((resolve, reject) => {
+        pending.set(id, { resolve, reject });
+        worker.postMessage({ id, dbPath, nowMs });
+      });
+    },
+    terminate() {
+      return worker.terminate();
+    },
+  };
 }
 
 function sendJson(res, status, body) {
@@ -432,13 +470,35 @@ export function createStatusServer(options = {}) {
   // #78 — e travava a resposta de uma escrita já concluída com sucesso,
   // fazendo a UI achar que não salvou).
   let lastAgents = [];
-  const poll = () => {
-    const result = refresh(dbPath, registryPath);
-    lastAgents = result.agents;
-    cache = result.status;
+  const phasesWorker = createPhasesWorker();
+  const poll = async () => {
+    if (!dbPath) {
+      const result = refreshErrorResult(new Error('OPENBOT_DB_PATH não definido'));
+      lastAgents = result.agents;
+      cache = result.status;
+      return;
+    }
+    try {
+      const agents = await phasesWorker.query(dbPath, Date.now());
+      const result = buildRefreshResult(agents, registryPath);
+      lastAgents = result.agents;
+      cache = result.status;
+    } catch (err) {
+      const result = refreshErrorResult(err);
+      lastAgents = result.agents;
+      cache = result.status;
+    }
   };
-  poll();
-  const timer = setInterval(poll, pollMs);
+  // issue #78: a consulta pesada roda na worker thread; nunca duas ao mesmo
+  // tempo — um poll em andamento (periódico ou disparado por uma escrita)
+  // segura o próximo até terminar, em vez de empilhar na worker.
+  let pollInFlight = null;
+  const schedulePoll = () => {
+    if (!pollInFlight) pollInFlight = poll().finally(() => { pollInFlight = null; });
+    return pollInFlight;
+  };
+  let initialPoll = schedulePoll();
+  const timer = setInterval(schedulePoll, pollMs);
   timer.unref?.();
 
   function relayError(upstream, fallback) {
@@ -479,6 +539,14 @@ export function createStatusServer(options = {}) {
   }
 
   const server = createServer(async (req, res) => {
+    // Primeira requisição espera o poll inicial terminar (como era antes,
+    // quando ele rodava de forma síncrona antes de listen()); nas próximas,
+    // cache/lastAgents já estão prontos e ninguém espera a worker thread.
+    if (initialPoll) {
+      await initialPoll;
+      initialPoll = null;
+    }
+
     let url;
     try {
       url = new URL(req.url, 'http://status.local');
@@ -549,7 +617,7 @@ export function createStatusServer(options = {}) {
       // ficar lento (#78), quem já tinha salvo não vê mais "falha".
       cache = buildStatus(lastAgents, entries);
       sendJson(res, 200, cache);
-      setImmediate(poll);
+      setImmediate(schedulePoll);
       return;
     }
 
@@ -572,7 +640,7 @@ export function createStatusServer(options = {}) {
       writeAgentRegistry(registryPath, entries);
       cache = buildStatus(lastAgents, entries);
       sendJson(res, 200, cache);
-      setImmediate(poll);
+      setImmediate(schedulePoll);
       return;
     }
 
@@ -708,7 +776,10 @@ export function createStatusServer(options = {}) {
     res.end();
   });
 
-  server.on('close', () => clearInterval(timer));
+  server.on('close', () => {
+    clearInterval(timer);
+    phasesWorker.terminate();
+  });
   return server;
 }
 
