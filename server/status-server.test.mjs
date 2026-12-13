@@ -13,7 +13,7 @@ function buildChatFixtureDb(dbPath) {
   const db = new Database(dbPath);
   db.exec(`
     CREATE TABLE projection_agents (agent_id TEXT PRIMARY KEY, sort_order INTEGER, agent_json TEXT);
-    CREATE TABLE agent_usage_activity (agent_id TEXT, occurred_at TEXT);
+    CREATE TABLE agent_usage_activity (agent_id TEXT, occurred_at TEXT, session_id TEXT);
     CREATE TABLE projection_threads (thread_id TEXT PRIMARY KEY, agent_id TEXT, title TEXT, active_turn_id TEXT, created_at TEXT, updated_at TEXT);
     CREATE TABLE projection_turns (turn_id TEXT PRIMARY KEY, status TEXT);
     CREATE TABLE projection_thread_activities (thread_id TEXT, activity_type TEXT, created_at TEXT);

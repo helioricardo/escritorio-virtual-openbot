@@ -8,7 +8,7 @@ export function buildFixtureDb(path, agents, extra = {}) {
   const db = new Database(path);
   db.exec(`
     CREATE TABLE projection_agents (agent_id TEXT PRIMARY KEY, sort_order INTEGER, agent_json TEXT);
-    CREATE TABLE agent_usage_activity (agent_id TEXT, occurred_at TEXT);
+    CREATE TABLE agent_usage_activity (agent_id TEXT, occurred_at TEXT, session_id TEXT);
     CREATE TABLE projection_threads (thread_id TEXT PRIMARY KEY, agent_id TEXT, active_turn_id TEXT);
     CREATE TABLE projection_turns (turn_id TEXT PRIMARY KEY, status TEXT);
     CREATE TABLE projection_thread_activities (thread_id TEXT, activity_type TEXT, created_at TEXT);
@@ -27,7 +27,7 @@ export function buildFixtureDb(path, agents, extra = {}) {
   const insertDelivery = db.prepare('INSERT INTO projection_deliveries (message_id, recipient_agent_id, status, created_at) VALUES (?, ?, ?, ?)');
   const insertWait = db.prepare('INSERT INTO agent_waits (agent_id, woken_at) VALUES (?, ?)');
   const insertSession = db.prepare('INSERT INTO projection_provider_sessions (thread_id, state, updated_at, last_event_sequence) VALUES (?, ?, ?, ?)');
-  const insertUsage = db.prepare('INSERT INTO agent_usage_activity (agent_id, occurred_at) VALUES (?, ?)');
+  const insertUsage = db.prepare('INSERT INTO agent_usage_activity (agent_id, occurred_at, session_id) VALUES (?, ?, ?)');
   const insertMessage = db.prepare(
     'INSERT INTO projection_thread_messages (thread_id, ordinal, item_type, created_at, message_json) VALUES (?, ?, ?, ?, ?)',
   );
@@ -47,7 +47,10 @@ export function buildFixtureDb(path, agents, extra = {}) {
     if (agent.restartAt) insertActivity.run(threadId, 'turn.interrupted-by-restart', agent.restartAt);
     if (agent.lastActivityAt) insertActivity.run(threadId, 'turn.completed', agent.lastActivityAt);
     if (agent.deliveryAt) insertDelivery.run(null, agentId, 'completed', agent.deliveryAt);
-    if (agent.usageAt) insertUsage.run(agentId, agent.usageAt);
+    if (agent.usageAt) insertUsage.run(agentId, agent.usageAt, agent.usageSessionId ?? null);
+    // Issue #89: sessões de manutenção da plataforma (memory-review,
+    // finish-check) escrevem em agent_usage_activity sem ser trabalho real.
+    (agent.usageEvents ?? []).forEach((e) => insertUsage.run(agentId, e.occurredAt, e.sessionId ?? null));
     if (agent.session) insertSession.run(threadId, agent.session.state, agent.session.updatedAt, agent.session.sequence ?? 1);
     // Issue #22: commentary (texto livre, item.text) e question_prompt (texto
     // da pergunta em questionPrompt.questions[0].question, além da resolution

@@ -515,4 +515,47 @@ test.describe('readAgentPhases (leitura direta do openbot.db)', () => {
     const [status] = computeStatuses([{ id: idOf('Dev'), name: 'Dev', phase: 'working', activityText: 'Rodando os testes.', activityAt: iso(60_000) }], office('Dev'));
     expect(status).toEqual({ id: idOf('Dev'), name: 'Dev', status: 'working', avatarHue: null, avatarColor: null, activityText: 'Rodando os testes.', activityAt: iso(60_000) });
   });
+
+  // Issue #89: memory-review e finish-check são manutenção automática da
+  // plataforma (sem turno ativo, sem texto), não trabalho real do agente.
+  test('"working" não deve persistir só por sessão memory-review recente em agent_usage_activity', () => {
+    const dbPath = join(dir, 'fixture.db');
+    buildFixtureDb(dbPath, [{ name: 'Dev', usageEvents: [{ occurredAt: iso(60_000), sessionId: 'memory-review:abc123' }] }]);
+    const [agent] = readAgentPhases(dbPath, NOW);
+    expect(agent.phase).not.toBe('working');
+    expect(agent.activityAt).toBe(null);
+  });
+
+  test('"working" não deve persistir só por sessão finish-check recente em agent_usage_activity', () => {
+    const dbPath = join(dir, 'fixture.db');
+    buildFixtureDb(dbPath, [{ name: 'Dev', usageEvents: [{ occurredAt: iso(60_000), sessionId: 'finish-check:abc123' }] }]);
+    const [agent] = readAgentPhases(dbPath, NOW);
+    expect(agent.phase).not.toBe('working');
+    expect(agent.activityAt).toBe(null);
+  });
+
+  test('"working" continua valendo para uma rotina real (routine:*) em agent_usage_activity', () => {
+    const dbPath = join(dir, 'fixture.db');
+    buildFixtureDb(dbPath, [{ name: 'Dev', usageEvents: [{ occurredAt: iso(60_000), sessionId: 'routine:daily-report' }] }]);
+    const [agent] = readAgentPhases(dbPath, NOW);
+    expect(agent.phase).toBe('working');
+    expect(agent.activityAt).toBe(iso(60_000));
+  });
+
+  test('usageAt ignora memory-review/finish-check mas ainda considera um turno real (session_id null) mais antigo', () => {
+    const dbPath = join(dir, 'fixture.db');
+    buildFixtureDb(dbPath, [
+      {
+        name: 'Dev',
+        usageAt: iso(12 * 60_000),
+        usageEvents: [
+          { occurredAt: iso(60_000), sessionId: 'memory-review:abc123' },
+          { occurredAt: iso(2 * 60_000), sessionId: 'finish-check:abc123' },
+        ],
+      },
+    ]);
+    const [agent] = readAgentPhases(dbPath, NOW);
+    expect(agent.phase).toBe('working');
+    expect(agent.activityAt).toBe(iso(12 * 60_000));
+  });
 });

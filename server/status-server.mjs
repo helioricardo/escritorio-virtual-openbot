@@ -146,7 +146,16 @@ export function readAgentPhases(dbPath, nowMs = Date.now(), windows = PHASE_WIND
       // o mapeamento para a paleta da cena, aqui só repassamos os valores crus.
       const avatarHue = agentJson.avatarHue ?? null;
       const avatarColor = agentJson.avatarColor ?? null;
-      const usageAt = scalar('SELECT MAX(occurred_at) AS v FROM agent_usage_activity WHERE agent_id = ?', aid);
+      // Issue #89: memory-review e finish-check são manutenção automática da
+      // plataforma, não trabalho do agente — ignoradas aqui para não manter
+      // o agente em "working" sem motivo real. Rotinas (routine:*) e turnos
+      // reais continuam contando.
+      const usageAt = scalar(
+        `SELECT MAX(occurred_at) AS v FROM agent_usage_activity
+         WHERE agent_id = ?
+           AND (session_id IS NULL OR (session_id NOT LIKE 'memory-review:%' AND session_id NOT LIKE 'finish-check:%'))`,
+        aid,
+      );
       const lastActivityAt = scalar(
         `SELECT MAX(a.created_at) AS v FROM projection_thread_activities a
          JOIN projection_threads t ON t.thread_id = a.thread_id
