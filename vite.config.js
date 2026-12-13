@@ -43,14 +43,14 @@ const proxy = {
     target: `http://127.0.0.1:${STATUS_PORT}`,
     rewrite: (path) => path.replace(/^\/api/, ''),
   },
-  '/escritorio-dev/api': {
+  '/escritorio-dev/validacao/api': {
     target: `http://127.0.0.1:${STATUS_PORT}`,
-    rewrite: (path) => path.replace(/^\/escritorio-dev\/api/, ''),
+    rewrite: (path) => path.replace(/^\/escritorio-dev\/validacao\/api/, ''),
   },
 };
 
 export default defineConfig({
-  base: '/escritorio-dev/',
+  base: '/escritorio-dev/validacao/',
   plugins: [statusServerPlugin()],
   server: { proxy, port: PORT, strictPort: true },
   // `preview` só ganha a porta do env quando ninguém já passou --port na
