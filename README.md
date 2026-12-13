@@ -72,7 +72,7 @@ Nem toda espera é por você. Quando um agente delega uma parte do trabalho a ou
 | Trabalhando | Na própria mesa | “Trabalhando”, com o monitor ligado |
 | Sem tarefa | Lounge | “Sem tarefa”, cartão esmaecido no rodapé |
 
-A espera por você sempre vence: se o agente aguarda um colega **e** fez uma pergunta a você, ele vai para a Sala do Hélio. A espera por mensagem direta vale por até 10 minutos sem resposta; depois disso, sem outro sinal de trabalho, o agente volta a contar como sem tarefa.
+A espera por você sempre vence: se o agente aguarda um colega **e** fez uma pergunta a você, ele vai para a Sala do Hélio. A espera por mensagem direta vale por até 15 minutos sem resposta; depois disso, sem outro sinal de trabalho, o agente volta a contar como sem tarefa.
 
 <sub>Na cena, quem aguarda outro agente usa o mesmo visual de quem está trabalhando; não há um ícone próprio. Por isso não há print separado deste caso.</sub>
 
@@ -92,9 +92,11 @@ Os cartões do rodapé seguem a ordem **aguardando você → trabalhando → sem
 
 Em vez de um “Em atividade” genérico, a cena mostra a **frase real** de cada agente:
 
-- **Trabalhando:** a última linha de status que o próprio agente escreveu no OpenBot, como “Vou adicionar à main a seção da #22 no README…”.
+- **Trabalhando:** a última linha de status que o próprio agente escreveu no OpenBot, como “Vou adicionar à main a seção da #22 no README…”. Vale também entre uma etapa e outra (esperando um deploy, uma suíte de testes ou a resposta de um colega): a cena mantém a última frase real dele, desde que tenha sido escrita nos últimos 15 minutos. Linhas de progresso vazias são ignoradas.
 - **Aguardando você:** o texto da pergunta que ele fez e espera que você responda.
-- **Sem frase disponível:** volta ao texto genérico de antes (“Em atividade”).
+- **Sem frase disponível:** sem nenhuma frase real nos últimos 15 minutos, volta ao texto genérico (“Em atividade”).
+
+Os mesmos 15 minutos decidem se o agente continua sentado à mesa como trabalhando: sem nenhum sinal de trabalho nesse intervalo, ele deixa de contar como trabalhando.
 
 Na planta, para não poluir a cena, a frase de quem está **trabalhando** só aparece ao passar o mouse sobre o agente ou enquanto ele está selecionado; a de quem **aguarda você** aparece sempre. No rodapé, a frase aparece em todos os cartões. Frases longas são cortadas com “…”, e selecionar o agente (na planta, no cartão do rodapé ou na lista de salas) abre o painel da conversa com o texto completo.
 
