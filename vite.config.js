@@ -9,6 +9,12 @@ const STATUS_PORT = Number(process.env.STATUS_PORT || 8787);
 // dev`/a suíte em paralelo: a segunda trava na porta fixa da primeira.
 const PORT = Number(process.env.PORT || 5173);
 const statusServerEntry = fileURLToPath(new URL('./server/status-server.mjs', import.meta.url));
+// Issue #91: o prefixo de publicação (`base` do Vite) vem de env, não mais
+// fixo no arquivo — dev e validação usam o mesmo `main`, e cada app no
+// Coolify define seu próprio VITE_BASE_PATH no build em vez de depender de
+// uma branch de infraestrutura separada só para trocar esse valor. Default
+// inalterado para quem builda sem a env (ex.: candidate-verification.mjs).
+const BASE_PATH = process.env.VITE_BASE_PATH || '/escritorio-dev/';
 
 // Starts the local, read-only status process alongside Vite's dev/preview
 // server so the browser never opens the OpenBot database directly.
@@ -43,14 +49,14 @@ const proxy = {
     target: `http://127.0.0.1:${STATUS_PORT}`,
     rewrite: (path) => path.replace(/^\/api/, ''),
   },
-  '/escritorio-dev/api': {
+  [`${BASE_PATH}api`]: {
     target: `http://127.0.0.1:${STATUS_PORT}`,
-    rewrite: (path) => path.replace(/^\/escritorio-dev\/api/, ''),
+    rewrite: (path) => path.replace(new RegExp(`^${BASE_PATH}api`), ''),
   },
 };
 
 export default defineConfig({
-  base: '/escritorio-dev/',
+  base: BASE_PATH,
   plugins: [statusServerPlugin()],
   server: { proxy, port: PORT, strictPort: true },
   // `preview` só ganha a porta do env quando ninguém já passou --port na
