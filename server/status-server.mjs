@@ -380,8 +380,11 @@ function refresh(dbPath, registryPath) {
 }
 
 function sendJson(res, status, body) {
-  res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
-  res.end(JSON.stringify(body));
+  // Issue #82: charset explícito, mesmo application/json já sendo UTF-8 por
+  // padrão (RFC 8259) — alguma ferramenta de infraestrutura no caminho de
+  // publicação pode assumir Latin-1 sem essa declaração.
+  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+  res.end(JSON.stringify(body), 'utf8');
 }
 
 async function readJsonBody(req, maxBytes = 16 * 1024) {
