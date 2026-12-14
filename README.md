@@ -82,6 +82,16 @@ Na parede atrás da mesa do Hélio fica um quadro único: uma ilustração da sa
 
 ![Quadro da savana com os cinco grandes e o Kilimanjaro, atrás da mesa do Hélio com laptop](docs/readme/quadro-sala-do-helio.jpg)
 
+### Lounge com máquinas e pingue-pongue, Tech Team com rack de servidores
+
+O Lounge ganhou duas máquinas automáticas na parede, **Salgadinhos** (vermelha) e **Bebidas** (azul), com vitrine e luz piscando, ao lado do balcão do café. No meio do Lounge há uma mesa de pingue-pongue. No Tech Team, a estante deu lugar a um **rack com dois servidores**, com LEDs que piscam em ritmos diferentes: verde para ligado, azul para rede e âmbar para disco. Ao caminhar, os agentes contornam a mesa de pingue-pongue e as plantas, sem passar por cima delas; um teste automático confere todos os trajetos.
+
+![Lounge com dados reais: as máquinas Salgadinhos (vermelha) e Bebidas (azul) na parede do fundo, o balcão do café ao lado, a mesa de pingue-pongue verde no centro e os agentes sem tarefa nos sofás](docs/readme/lounge-maquinas-pingue-pongue.jpg)
+
+![Tech Team com dados reais: na parede do fundo, os dois gabinetes pretos do rack de servidores com LEDs verdes, azuis e âmbar; DevOps e Tech trabalhando nas mesas](docs/readme/tech-team-rack.jpg)
+
+<sub>Capturas com dados reais do OpenBot (commit `a74ab55`, 14/12/2026). Com `?freeze=1`, os LEDs e as caminhadas ficam parados, para capturas e testes.</sub>
+
 ### Rodapé ordenado: o que pede atenção vem primeiro
 
 Os cartões do rodapé seguem a ordem **aguardando você → trabalhando → sem tarefa**. Quem está sem tarefa aparece esmaecido, mas continua legível e clicável. Um espaço separa os grupos. Abaixo do nome aparece o cargo do agente, lido do OpenBot, como “Chefe de Gabinete Digital” no Bot.
@@ -240,6 +250,7 @@ O histórico da conversa também é lido do `openbot.db`. O envio de mensagens u
 - [docs/escritorio.md](docs/escritorio.md): o que está implementado na `main`, endereços e implantação.
 - [docs/adr/](docs/adr/): decisões de arquitetura (derivação de fase, janela de status, leitura do banco).
 - [docs/design/escritorio-completo-voxel/DESIGN.md](docs/design/escritorio-completo-voxel/DESIGN.md): referência visual.
+- [DESIGN.md da revisão r6](https://github.com/helioricardo/escritorio-virtual-openbot/blob/design/escritorio-voxel-r6/docs/design/escritorio-voxel-r6/DESIGN.md) (na branch `design/escritorio-voxel-r6`): revisão r6 do visual (máquinas e pingue-pongue no Lounge, rack no Tech Team, obstáculos nos trajetos).
 - [docs/manutencao-readme.md](docs/manutencao-readme.md): como manter a seção de funcionalidades deste README.
 
 ## Licença
