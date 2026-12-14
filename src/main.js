@@ -204,7 +204,10 @@ for (const x of [-6.5, -5, 3.5, 5]) seg('v', x, -2.5, 6.5, [], 'low');
 for (const x of [2.4, 3.9, 12.6, 14.1, 15.6]) { B(scene, [1.2, 0.4, 0.4], [x, 0.2, -4.75], '#e8e3d9'); B(scene, [1.1, 0.2, 0.3], [x, 0.5, -4.75], '#5fa35a'); B(scene, [0.3, 0.2, 0.3], [x - 0.3, 0.68, -4.75], '#6fae63'); }
 
 // ---------- mobília ----------
+// Obstáculos que ninguém pode atravessar ao andar (conferidos em __office.checkRoutes(), issue #93).
+const obstacles = [];
 function plant(x, z, k = 1, pot = '#e8e3d9') {
+  obstacles.push({ kind: 'planta', x0: x - 0.3 * k, x1: x + 0.3 * k, z0: z - 0.3 * k, z1: z + 0.3 * k });
   const p = group(scene, x, z); p.scale.setScalar(k);
   B(p, [0.38, 0.36, 0.38], [0, 0.18, 0], pot); B(p, [0.42, 0.06, 0.42], [0, 0.37, 0], '#d4cdbf'); B(p, [0.32, 0.02, 0.32], [0, 0.4, 0], '#5a4330', false);
   [[0, 0.58, 0, 0.36, '#4f8f4f'], [0.15, 0.78, 0.06, 0.26, '#5fa35a'], [-0.13, 0.82, -0.07, 0.26, '#3f7a43'], [0.02, 1.02, 0.02, 0.22, '#6bb865'], [-0.06, 0.7, 0.16, 0.2, '#5fa35a'], [0.1, 0.95, -0.13, 0.18, '#4f8f4f']]
@@ -402,23 +405,79 @@ bookshelf(-4.5, -10.75, 0);
 rug(-2.5, -8.2, 4.2, 3, '#7b5ea7', '#5f4787');
 desk('bot', -2.5, -8.8, Math.PI, { wide: true, top: '#6b4a32', chair: '#3b2f4a' });
 chair(scene, -3.1, -7.4, Math.PI + Math.PI, '#5a5f68'); chair(scene, -1.9, -7.4, Math.PI * 2, '#5a5f68');
-plant(0.4, -10.4, 1.2); plant(-5.5, -5.2, 0.9, '#c9744f'); cabinet(0.45, -6.2, -Math.PI / 2);
+plant(0.4, -10.4, 1.2); plant(-0.5, -10.4, 0.9, '#c9744f'); cabinet(0.45, -6.2, -Math.PI / 2);
 
-// ---------- 3) Lounge: sofás vermelhos, cafeteira, banquetas ----------
-const lc = group(scene, 4.2, -10.62);
-B(lc, [4.4, 0.9, 0.62], [0, 0.45, 0], '#f1ece3'); B(lc, [4.44, 0.05, 0.66], [0, 0.925, 0], '#8a6a4a');
-for (let i = -1.65; i <= 1.7; i += 1.1) B(lc, [0.02, 0.7, 0.01], [i + 0.55, 0.45, 0.315], '#d4ccbf', false);
-B(lc, [0.5, 0.56, 0.42], [-1.6, 1.23, -0.05], '#2c3036'); B(lc, [0.38, 0.12, 0.05], [-1.6, 1.38, 0.17], '#c0c6cc');
-B(lc, [0.08, 0.08, 0.08], [-1.6, 1.07, 0.15], '#16181b'); B(lc, [0.32, 0.03, 0.2], [-1.6, 0.965, 0.12], '#8d949b'); cyl(lc, 0.04, 0.08, [-1.6, 1.02, 0.13], '#ffffff', 10);
-B(lc, [0.05, 0.05, 0.02], [-1.42, 1.38, 0.2], '#7fe0d0', false);
-B(lc, [0.22, 0.42, 0.22], [-1.05, 1.16, -0.08], '#c9cfd5'); B(lc, [0.18, 0.16, 0.18], [-1.05, 1.45, -0.08], '#6b4a33');
-for (let i = 0; i < 4; i++) cyl(lc, 0.045, 0.09, [-0.5 + i * 0.13, 0.995, 0.12], ['#e9e4da', '#c8372d', '#e9e4da', '#3d7fb8'][i], 10);
-B(lc, [0.6, 0.04, 0.4], [0.8, 0.96, 0], '#b8bfc6'); B(lc, [0.05, 0.25, 0.05], [0.8, 1.08, -0.15], '#9aa3ad');
-cyl(lc, 0.18, 0.08, [1.6, 0.99, 0], '#e8e3d9', 16); [[1.55, 0], [1.66, 0.05], [1.6, -0.06]].forEach(([a, b], i) => B(lc, [0.09, 0.09, 0.09], [a, 1.07, b], ['#e0b84f', '#c8372d', '#5fa35a'][i]));
-B(walls.N, [4.4, 0.62, 0.36], [4.2, 2.05, Z0 + 0.18], '#e8e2d6'); for (let i = 0; i < 4; i++) B(walls.N, [0.02, 0.5, 0.01], [2.55 + i * 1.1, 2.05, Z0 + 0.365], '#cfc6b8', false);
+// ---------- 3) Lounge: sofás vermelhos, máquinas de salgadinho e de bebida, pingue-pongue, cantinho do café ----------
+// Luzes que piscam (máquinas e servidores): cada LED é uma malha própria fora do "bake", trocando entre aceso e apagado (issue #93).
+const leds = [];
+const ledMat = { g: new THREE.MeshBasicMaterial({ color: '#57ff8f' }), a: new THREE.MeshBasicMaterial({ color: '#ffc23d' }), b: new THREE.MeshBasicMaterial({ color: '#5cc8ff' }), r: new THREE.MeshBasicMaterial({ color: '#ff5a4f' }) };
+const ledOff = new THREE.MeshBasicMaterial({ color: '#1e2723' });
+function led(parent, x, y, z, c, { w = 0.06, h = 0.045, rate = 1, busy = 0.8 } = {}) {
+  const m = new THREE.Mesh(geo, ledMat[c]); m.scale.set(w, h, 0.012); m.position.set(x, y, z); parent.add(m);
+  leds.push({ m, c, rate, busy, k: Math.floor(rnd() * 1e6) }); return m;
+}
+// Máquina automática: vitrine à esquerda com prateleiras de produtos, painel à direita (visor, teclado, moedeiro), gaveta embaixo. Frente para +z local.
+function vending(x, z, r, kind) {
+  const v = group(scene, x, z, r), snack = kind === 'snack', body = snack ? '#c8372d' : '#2f5d8a', dark = snack ? '#8f241c' : '#1f3f60';
+  B(v, [1.0, 1.95, 0.78], [0, 0.975, 0], body);
+  B(v, [1.02, 0.06, 0.8], [0, 1.97, 0], dark); B(v, [1.02, 0.08, 0.8], [0, 0.04, 0], '#2a2e34');
+  B(v, [0.66, 1.28, 0.01], [-0.13, 1.12, 0.395], '#eef1f3', false); // fundo claro da vitrine (produtos ficam à frente dele, atrás do vidro)
+  const prod = snack ? ['#e0b84f', '#e07a4f', '#4fa36b', '#7b5ea7', '#c8372d', '#3d7fb8'] : ['#c8372d', '#2f9e63', '#3d7fb8', '#e0b84f', '#f4f1ea', '#e07a4f'];
+  for (let row = 0; row < 5; row++) {
+    const y = 0.56 + row * 0.25;
+    B(v, [0.64, 0.02, 0.07], [-0.13, y - 0.02, 0.43], '#b8bfc6', false);
+    for (let i = 0; i < 4; i++) {
+      const c = prod[(row * 2 + i) % prod.length], px = -0.4 + i * 0.18;
+      if (snack) B(v, [0.13, 0.17, 0.04], [px, y + 0.08, 0.43], c, false);
+      else { cyl(v, 0.035, 0.17, [px, y + 0.085, 0.43], c, 10).castShadow = false; B(v, [0.04, 0.03, 0.04], [px, y + 0.185, 0.43], '#e9e4da', false); }
+    }
+  }
+  for (const sx of [-1, 1]) B(v, [0.04, 1.34, 0.1], [-0.13 + sx * 0.36, 1.12, 0.44], dark, false);
+  B(v, [0.76, 0.04, 0.1], [-0.13, 1.79, 0.44], dark, false); B(v, [0.76, 0.04, 0.1], [-0.13, 0.45, 0.44], dark, false);
+  const g = new THREE.Mesh(geo, glass); g.scale.set(0.68, 1.3, 0.01); g.position.set(-0.13, 1.12, 0.48); v.add(g);
+  B(v, [0.22, 1.28, 0.02], [0.37, 1.12, 0.39], dark, false); // painel
+  B(v, [0.16, 0.08, 0.01], [0.37, 1.58, 0.4], '#16303b', false);
+  led(v, 0.37, 1.58, 0.406, snack ? 'a' : 'b', { w: 0.12, h: 0.05, rate: 0.5, busy: 0.92 });
+  for (let i = 0; i < 9; i++) B(v, [0.04, 0.04, 0.012], [0.33 + (i % 3) * 0.04, 1.43 - Math.floor(i / 3) * 0.05, 0.402], '#d6dbe1', false);
+  B(v, [0.05, 0.1, 0.012], [0.37, 1.2, 0.402], '#16181b', false);
+  led(v, 0.37, 1.07, 0.405, 'g', { rate: 0.7, busy: 0.85 });
+  B(v, [0.62, 0.2, 0.03], [-0.13, 0.3, 0.39], '#16181b', false); // gaveta de retirada
+  const t = canvasTex(256, 64, (c, w, h) => { c.fillStyle = dark; c.fillRect(0, 0, w, h); c.fillStyle = '#fff'; c.font = '900 28px "Nunito","DejaVu Sans",sans-serif'; c.textAlign = 'center'; c.fillText(snack ? 'SALGADINHOS' : 'BEBIDAS', w / 2, 45); });
+  const lab = new THREE.Mesh(new THREE.PlaneGeometry(0.92, 0.23), new THREE.MeshBasicMaterial({ map: t })); lab.position.set(0, 1.86, 0.395); v.add(lab);
+}
+vending(2.05, -10.52, 0, 'snack');
+vending(3.2, -10.52, 0, 'drink');
+plant(4.15, -10.5, 0.9);
+// Cantinho do café (sem pia): balcão curto com cafeteira, xícaras e a placa CAFÉ.
+const lc = group(scene, 5.5, -10.62);
+B(lc, [1.7, 0.9, 0.62], [0, 0.45, 0], '#f1ece3'); B(lc, [1.74, 0.05, 0.66], [0, 0.925, 0], '#8a6a4a');
+B(lc, [0.02, 0.7, 0.01], [0, 0.45, 0.315], '#d4ccbf', false);
+B(lc, [0.5, 0.56, 0.42], [-0.45, 1.23, -0.05], '#2c3036'); B(lc, [0.38, 0.12, 0.05], [-0.45, 1.38, 0.17], '#c0c6cc');
+B(lc, [0.08, 0.08, 0.08], [-0.45, 1.07, 0.15], '#16181b'); B(lc, [0.32, 0.03, 0.2], [-0.45, 0.965, 0.12], '#8d949b'); cyl(lc, 0.04, 0.08, [-0.45, 1.02, 0.13], '#ffffff', 10);
+B(lc, [0.05, 0.05, 0.02], [-0.27, 1.38, 0.2], '#7fe0d0', false);
+for (let i = 0; i < 4; i++) cyl(lc, 0.045, 0.09, [0.12 + i * 0.13, 0.995, 0.12], ['#e9e4da', '#c8372d', '#e9e4da', '#3d7fb8'][i], 10);
+B(walls.N, [1.7, 0.62, 0.36], [5.5, 2.05, Z0 + 0.18], '#e8e2d6'); B(walls.N, [0.02, 0.5, 0.01], [5.5, 2.05, Z0 + 0.365], '#cfc6b8', false);
 const signT = canvasTex(256, 90, (g, w, h) => { g.fillStyle = '#2c3036'; g.fillRect(0, 0, w, h); g.fillStyle = '#f2c46d'; g.font = '900 54px "Nunito","DejaVu Sans",sans-serif'; g.textAlign = 'center'; g.fillText('CAFÉ', w / 2, 66); });
-const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.39), new THREE.MeshStandardMaterial({ map: signT })); sign.position.set(4.2, 1.5, Z0 + 0.04); walls.N.add(sign);
-for (const x of [2.9, 4.2, 5.5]) { cyl(scene, 0.17, 0.05, [x, 0.72, -9.75], '#b8453a', 14); cyl(scene, 0.03, 0.7, [x, 0.36, -9.75], '#3a3f46', 8); cyl(scene, 0.16, 0.02, [x, 0.01, -9.75], '#3a3f46', 12); }
+const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.39), new THREE.MeshStandardMaterial({ map: signT })); sign.position.set(5.5, 1.5, Z0 + 0.04); walls.N.add(sign);
+// Mesa de pingue-pongue no lugar das banquetas: tampo verde com linhas brancas, rede, 2 raquetes e a bolinha.
+{
+  const pp = group(scene, 3.95, -7.75);
+  obstacles.push({ kind: 'pingue-pongue', x0: 3.95 - 1.25, x1: 3.95 + 1.25, z0: -7.75 - 0.8, z1: -7.75 + 0.8 });
+  B(pp, [2.4, 0.05, 1.34], [0, 0.76, 0], '#2f6f5a');
+  for (const sz of [-1, 1]) B(pp, [2.4, 0.006, 0.03], [0, 0.788, sz * 0.655], '#f4f1ea', false);
+  for (const sx of [-1, 1]) B(pp, [0.03, 0.006, 1.34], [sx * 1.185, 0.788, 0], '#f4f1ea', false);
+  B(pp, [2.4, 0.006, 0.015], [0, 0.788, 0], '#f4f1ea', false);
+  B(pp, [0.02, 0.15, 1.5], [0, 0.86, 0], '#2a2e34'); B(pp, [0.03, 0.02, 1.5], [0, 0.94, 0], '#f4f1ea', false);
+  for (const sz of [-1, 1]) B(pp, [0.04, 0.2, 0.04], [0, 0.86, sz * 0.75], '#8d949b');
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) B(pp, [0.06, 0.74, 0.06], [sx * 1.0, 0.37, sz * 0.55], '#3a3f46');
+  for (const sx of [-1, 1]) B(pp, [0.06, 0.06, 1.16], [sx * 1.0, 0.18, 0], '#3a3f46');
+  B(pp, [2.0, 0.05, 0.06], [0, 0.6, 0], '#3a3f46');
+  [[-0.75, 0.25, '#c8372d', 0.4], [0.8, -0.3, '#2a2e34', -0.6]].forEach(([px, pz, c, ry]) => {
+    const r = group(pp, px, pz, ry); r.position.y = 0.795;
+    cyl(r, 0.09, 0.015, [0, 0, 0], c, 16); B(r, [0.035, 0.02, 0.13], [0, 0, 0.14], '#a87b4f');
+  });
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(0.025, 10, 8), mat('#ffffff')); ball.position.set(0.3, 0.81, 0.1); pp.add(ball);
+}
 rug(9.5, -8, 5.2, 4.2, '#efe3cf', '#d8c6a8');
 const RED = '#b8453a', RED_D = '#963429';
 const viaA = (e) => [[7.3, e.z]];
@@ -432,12 +491,36 @@ const loungeSeats = [
 ];
 // Fila em pé do Lounge (issue #38): de frente para a bancada do café.
 const loungeStands = [3.0, 4.2, 5.4].map((x) => standSpot('lounge', x, -9.05, x, -10.6));
+// issue #93: a mesa de pingue-pongue ficou entre a fila e o corredor; contorna por x=0.8 antes de descer até a passagem.
+loungeStands.forEach((s) => { s.via = [[2.25, -9.05]]; });
 roundTable(9.5, -8, 0.6); cyl(scene, 0.05, 0.1, [9.3, 0.53, -8.1], '#3d7fb8', 10); cyl(scene, 0.05, 0.1, [9.7, 0.53, -7.9], '#e9e4da', 10);
 roundTable(14.6, -8.5, 0.45); pouf(16.3, -9.0, '#8a93a0'); pouf(12.8, -10.4, '#5f6875');
-plant(16.4, -10.5, 1.3); plant(7.2, -10.5, 1.1, '#c9744f'); plant(1.6, -10.5, 1.0); plant(16.4, -5.4, 0.8);
+plant(16.4, -10.5, 1.3); plant(7.2, -10.5, 1.1, '#c9744f'); plant(1.55, -5.4, 0.9);
 
 // ---------- 4) Tech Team ----------
-bookshelf(-16.75, 1.4, Math.PI / 2);
+// Rack de servidores no lugar da estante: 2 gabinetes pretos com unidades, bandejas de disco e LEDs animados (verde=energia, azul=rede, âmbar=disco), fora do grupo estático (issue #93).
+function serverRack(x, z, r) {
+  const rk = group(scene, x, z, r);
+  for (const sx of [-0.52, 0.52]) {
+    const cab = group(rk, sx, 0);
+    B(cab, [0.9, 2.0, 0.9], [0, 1.0, 0], '#1c1f24');
+    B(cab, [0.92, 0.04, 0.92], [0, 2.01, 0], '#101316'); B(cab, [0.92, 0.04, 0.92], [0, 0.01, 0], '#101316');
+    let y = 1.84;
+    for (let u = 0; u < 7; u++) {
+      const big = u % 3 === 0, h = big ? 0.16 : 0.1;
+      B(cab, [0.86, h, 0.02], [0, y - h / 2, 0.455], '#2a2e34', false);
+      led(cab, -0.33, y - h / 2, 0.462, 'g', { rate: 2.5, busy: 0.9 });
+      led(cab, -0.22, y - h / 2, 0.462, 'b', { rate: 0.12 + (u % 3) * 0.05, busy: 0.4 });
+      led(cab, -0.11, y - h / 2, 0.462, 'a', { rate: 0.18 + (u % 2) * 0.08, busy: 0.35 });
+      if (big) led(cab, 0.33, y - h / 2, 0.462, 'g', { rate: 1.7, busy: 0.85 });
+      for (let d = 0; d < (big ? 4 : 2); d++) B(cab, [0.1, h * 0.7, 0.01], [0.02 + d * 0.13, y - h / 2, 0.464], '#15181c', false);
+      y -= h + 0.03;
+    }
+    B(cab, [0.86, 0.5, 0.02], [0, 0.42, 0.455], '#22262b', false); // painel cego inferior
+    B(cab, [0.04, 1.9, 0.86], [0.47, 1.0, 0], '#2f5d8a', false); // calha de cabos lateral
+  }
+}
+serverRack(-16.62, 1.4, Math.PI / 2);
 B(walls.W, [0.05, 1.2, 1.95], [X0 + 0.03, 1.7, 4.2], '#3a4049');
 const board = new THREE.Mesh(new THREE.PlaneGeometry(1.84, 1.09), new THREE.MeshStandardMaterial({ roughness: 0.6, map: canvasTex(512, 304, (g, w, h) => {
   g.fillStyle = '#f7f8fa'; g.fillRect(0, 0, w, h);
@@ -461,7 +544,7 @@ plant(-16.4, -1.9, 1.2); plant(-7.1, 6.0, 1.1, '#c9744f'); plant(-16.4, 6.0, 0.9
 // ---------- 5) Áreas: Financeiro + 5 vagas ----------
 for (const [z, r] of [[0.78, Math.PI], [1.62, 0]]) for (const x of [-2.4, -1.05, 0.3]) desk('areas', x, z, r);
 B(scene, [4.0, 0.04, 0.06], [-1.05, 0.98, 1.2], '#c9ced6');
-cabinet(2.9, 4.6, -Math.PI / 2); cabinet(2.9, 5.3, -Math.PI / 2); plant(-4.4, 6.0, 1.0); plant(2.9, -1.9, 0.9, '#c9744f');
+cabinet(2.9, 4.6, -Math.PI / 2); cabinet(2.9, 5.3, -Math.PI / 2); plant(-4.4, 6.0, 1.0); plant(3.3, -1.9, 0.9, '#c9744f');
 B(scene, [1.6, 0.9, 0.5], [-3.6, 0.45, 6.0], '#e8e3d9'); B(scene, [0.6, 0.35, 0.45], [-3.9, 1.08, 6.0], '#c9cfd5'); B(scene, [0.4, 0.04, 0.3], [-3.9, 1.27, 5.95], '#3a3f46');
 
 // ---------- 6) Coworking: 10 mesas ----------
@@ -807,6 +890,26 @@ function routeOut(seat) {
   const last = pts.at(-1), r = ROOMS[seat.room];
   pts.push(V(last.x, r.aisle), V(r.door, r.aisle), V(r.door, CORR));
   return pts;
+}
+// Verificação (issue #93): cada segmento das rotas reais (mesas, espera, lounge e filas em pé)
+// contra a folga do agente, testado nos mesmos pontos que moveTo/stepWalk usam de fato.
+const AGENT_CLEARANCE = 0.3;
+function inside(p, o) { return p.x > o.x0 - AGENT_CLEARANCE && p.x < o.x1 + AGENT_CLEARANCE && p.z > o.z0 - AGENT_CLEARANCE && p.z < o.z1 + AGENT_CLEARANCE; }
+function checkRoutes() {
+  const seats = [...loungeSeats, ...waitSeats, ...desks.map((D) => D.seat), ...helioStands, ...loungeStands];
+  const hits = [];
+  for (const seat of seats) {
+    const pts = routeOut(seat);
+    for (let i = 0; i < pts.length - 1; i++) {
+      for (let s = 0; s <= 40; s++) {
+        const p = pts[i].clone().lerp(pts[i + 1], s / 40);
+        for (const o of obstacles) {
+          if (inside(p, o) && !hits.some((h) => h.seat === seat && h.o === o)) hits.push({ seat, o });
+        }
+      }
+    }
+  }
+  return hits.map((h) => ({ sala: h.seat.room, lugar: h.seat.pos, obstaculo: h.o.kind, em: h.o }));
 }
 function moveTo(a, status, act) {
   if (a.walk) return;
@@ -1958,13 +2061,14 @@ overview(0);
 if (Q.get('focus')) focusRoom(Q.get('focus'), 0);
 if (Q.get('chat')) { openChat(byId[Q.get('chat')], false, true); if (Q.get('chatmin')) minimize('p-chat'); focusAgent(byId[Q.get('chat')]); if (tw) { stepTween(tw.t0 + tw.ms); } }
 if (Q.get('walk')) { const [id, st] = Q.get('walk').split(':'); const a = byId[id]; moveTo(a, st, st === 'working' ? a.work || a.act : 'Aguardando sua aprovação'); const t = +(Q.get('t') || 2.5); for (let i = 0; i < t * 30; i++) a.walk && stepWalk(a, 1 / 30); }
-window.__office = { renderer, scene, camera, controls, AGENTS, POOLS, desksIn: (room) => desks.filter((D) => D.room === room).length, moveTo, focusRoom, overview, openChat, rotate, setMode: (m) => { mode = m; applyMode(); overview(0); }, get tw() { return tw; }, get followedAgent() { return followedAgent; } };
+window.__office = { renderer, scene, camera, controls, AGENTS, POOLS, desksIn: (room) => desks.filter((D) => D.room === room).length, moveTo, focusRoom, overview, openChat, rotate, setMode: (m) => { mode = m; applyMode(); overview(0); }, get tw() { return tw; }, get followedAgent() { return followedAgent; }, checkRoutes, obstacles };
 
 let last = 0, prev = performance.now();
 renderer.setAnimationLoop((now) => {
   const dt = Math.min(0.25, (now - prev) / 1000); prev = now;
   if (now - last > 120) { last = now; screens.forEach((s) => s.live && drawScreen(s, now / 1000)); }
   if (!Q.has('freeze')) AGENTS.forEach((a) => a.walk && stepWalk(a, dt));
+  if (!Q.has('freeze')) leds.forEach((l) => { const n = Math.floor(now / (110 / l.rate)) + l.k, h = ((n * 2654435761) >>> 0) / 4294967296; l.m.material = h < l.busy ? ledMat[l.c] : ledOff; });
   stepTween(now);
   updateFollow(); // issue #53
   controls.update();
